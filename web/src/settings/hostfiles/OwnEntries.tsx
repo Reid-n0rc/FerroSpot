@@ -21,6 +21,9 @@ import type { OwnSpec } from './rows.ts'
 const MIN_ROWS = 3
 const MAX_ROWS = 12
 
+/** How long after the last keystroke the line being typed in is checked. */
+export const TYPING_PAUSE_MS = 500
+
 /** A table with nothing in it but empty tables. */
 const bare = (v: unknown): boolean => isTable(v) && Object.values(v).every(bare)
 
@@ -30,11 +33,23 @@ interface Props {
   listId: string
   editor: Editor
   found: OwnErrors
+  /** The line being typed in, from 1; none once the typing has paused or
+   * the box is left. */
+  onTyping: (line: number | undefined) => void
 }
 
-export default function OwnEntries({ own, listId, editor, found }: Props) {
+export default function OwnEntries({ own, listId, editor, found, onTyping }: Props) {
   const id = useId()
   const box = useRef<HTMLTextAreaElement>(null)
+  // The line being typed in isn't called wrong while it is still being
+  // written: it is checked after a pause, or when the box is left.
+  const pause = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const typingOn = (line?: number) => {
+    clearTimeout(pause.current)
+    onTyping(line)
+    if (line !== undefined) pause.current = setTimeout(() => onTyping(undefined), TYPING_PAUSE_MS)
+  }
+  useEffect(() => () => clearTimeout(pause.current), [])
   const [{ help }] = useDisplayPrefs()
   const path = own.path.split('.')
   const value = getIn(editor.draft, path)
@@ -45,11 +60,13 @@ export default function OwnEntries({ own, listId, editor, found }: Props) {
   if (typed !== undefined && !deepEqual(toLines(typed), lines)) setTyped(undefined)
   const text = typed ?? lines.join('\n')
   // Said once per check: the count, or that it is fine now, never while the
-  // hotspot is still looking at a keystroke, and not when the check itself
-  // failed (what was said stands; the findings are the last check's).
-  const count = found.total > 0 ? t('settings.hostfiles.ownInvalid', { n: found.total }) : typed === undefined ? '' : t('settings.hostfiles.ownFine')
+  // hotspot is still looking at a keystroke. When the check itself failed,
+  // only the browser's own count of mistakes is said, and nothing once it
+  // finds none, never that all is fine: nobody checked that.
+  const count =
+    found.total > 0 ? t('settings.hostfiles.ownInvalid', { n: found.total }) : typed === undefined || editor.previewError ? '' : t('settings.hostfiles.ownFine')
   const [said, setSaid] = useState('')
-  if (!editor.checking && !editor.previewError && said !== count) setSaid(count)
+  if (!editor.checking && said !== count) setSaid(count)
 
   const change = (next: string) => {
     setTyped(next)
@@ -118,7 +135,11 @@ export default function OwnEntries({ own, listId, editor, found }: Props) {
         dir="ltr"
         translate="no"
         value={text}
-        onChange={(e) => change(e.target.value)}
+        onChange={(e) => {
+          change(e.target.value)
+          typingOn(e.target.value.slice(0, e.target.selectionStart).split('\n').length)
+        }}
+        onBlur={() => typingOn()}
       />
       <span className="detail cfg-help" id={`${id}-help`}>
         {tRich('settings.hostfiles.ownFormat', { fields: t(own.fields), example })}

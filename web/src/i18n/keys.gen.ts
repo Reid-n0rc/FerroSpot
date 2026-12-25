@@ -646,6 +646,7 @@ export interface Messages {
   'settings.hostfiles.own': Record<never, never>
   'settings.hostfiles.ownCount': { n: number }
   'settings.hostfiles.ownError.address': { n: number; value: string | number }
+  'settings.hostfiles.ownError.control': { n: number }
   'settings.hostfiles.ownError.name': { n: number; value: string | number; rule: string | number }
   'settings.hostfiles.ownError.port': { n: number }
   'settings.hostfiles.ownError.repeat': { n: number; name: string | number; m: number }

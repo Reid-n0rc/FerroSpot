@@ -123,6 +123,10 @@ describe('the review words', () => {
   it('sum the draft up in the bar', () => {
     expect(summary(base)).toBe('Checking the changes…')
     expect(summary({ ...base, local: { a: 'x' }, errors: [{ path: '', message: 'm', kind: 'syntax' }], more: 1 })).toBe('3 mistakes to fix before applying')
+    // A value the browser checked whole counts its own lines, in place of the hotspot's on it.
+    const stale = [1, 2].map(() => ({ path: 'hostfiles.own.m17', message: 'm', kind: 'invalid_value' as const }))
+    const held = { ...base, local: { 'hostfiles.own.m17': 'x' }, localCount: { 'hostfiles.own.m17': 3 }, errors: [...stale, { path: 'a', message: 'm', kind: 'syntax' as const }] }
+    expect(summary(held)).toBe('4 mistakes to fix before applying')
     expect(summary({ ...base, previewError: 'The hotspot did not answer.' })).toBe('The hotspot did not answer.')
     expect(summary({ ...base, preview: preview(0) })).toBe('No changes to apply')
     expect(summary({ ...base, preview: preview(1) })).toBe('1 change · nothing restarts')
