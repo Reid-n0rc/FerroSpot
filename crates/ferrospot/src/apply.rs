@@ -59,6 +59,14 @@ pub(crate) const MANAGED: &[(&str, &str)] = &[
     (ferrospot_config::m17::M17_GATEWAY_INI, "m17-gateway"),
 ];
 
+/// Rendered files a service reads besides its [`MANAGED`] file, each with
+/// that file's name: a change to one restarts the same service. Your own
+/// M17 reflectors (#740) are m17-gateway's `OverrideHostFile`.
+pub(crate) const SIDECARS: &[(&str, &str)] = &[(
+    ferrospot_config::own_hosts::M17_OWN_HOSTS_FILE,
+    ferrospot_config::m17::M17_GATEWAY_INI,
+)];
+
 /// Where versions before decision 16 kept the rendered files, on disk.
 pub const LEGACY_RENDERED_DIR: &str = "/data/rendered";
 
@@ -258,6 +266,7 @@ impl From<LoadError> for ApplyError {
             LoadError::Invalid(errors) => Self::Invalid(errors),
             e @ LoadError::Parse(_) => Self::Invalid(vec![ValidationError {
                 path: String::new(),
+                list_line: None,
                 message: e.to_string(),
             }]),
         }
@@ -501,6 +510,11 @@ fn plan(config: &Config, paths: &Paths) -> Result<Vec<(&'static str, Option<Stri
         let warning = ferrospot_config::validate::BAND_CHECK_OVERRIDE_WARNING;
         tracing::warn!("{warning}");
     }
+    // The same for a download source that isn't held to public addresses,
+    // or isn't encrypted (#741).
+    for notice in ferrospot_config::source_policy::notices(config) {
+        tracing::warn!("{notice}");
+    }
     // Only Linux has this file; elsewhere this is a development machine.
     if paths.require_memory
         && let Ok(mounts) = std::fs::read_to_string("/proc/self/mounts")
@@ -515,6 +529,7 @@ fn plan(config: &Config, paths: &Paths) -> Result<Vec<(&'static str, Option<Stri
     };
     let mut rt = Runtime::new(password);
     rt.embedded_mqtt_port = paths.embedded_mqtt_port;
+    rt.rendered_dir = paths.rendered_dir.to_string_lossy().into_owned();
     if embedded && render::display_enabled(config) {
         rt.display_mqtt_password = read_secret(&paths.mqtt_display_pass())?;
     }
@@ -529,6 +544,7 @@ fn plan(config: &Config, paths: &Paths) -> Result<Vec<(&'static str, Option<Stri
 
     Ok(MANAGED
         .iter()
+        .chain(SIDECARS)
         .map(|(name, _)| {
             let desired = if *name == "mqtt-mode" {
                 Some(if embedded { "embedded\n" } else { "external\n" }.to_owned())
@@ -740,9 +756,14 @@ pub fn warnings(config: &Config, startup: hosts::StartupCheck) -> Vec<Validation
     warnings
 }
 
-/// Apply a new config document: validate, render, write, restart.
+/// Apply a new config document: validate, render, write, restart. Once it
+/// is applied, the first-run setup's saved progress is dropped, whichever
+/// client applied it (`setup_draft::forget_after_apply`); a refused or
+/// failed apply keeps it.
 pub fn apply(text: &str, paths: &Paths, services: &dyn Services) -> Result<Report, ApplyError> {
-    apply_with(text, paths, services, write_atomic, remove_managed)
+    let report = apply_with(text, paths, services, write_atomic, remove_managed)?;
+    crate::setup_draft::forget_after_apply(&paths.config);
+    Ok(report)
 }
 
 /// Where the dashboard feed should connect, from the config on disk.
