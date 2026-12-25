@@ -17,8 +17,11 @@
 //!   why the download wasn't used is kept in [`STATUS_FILE`] for the status
 //!   API (part 1d).
 //!
-//! Nothing starts this yet: the schedule, and rendering the gateway files
-//! from the accepted file, are part 1c-3.
+//! - The gateway files are rendered from it ([`render`], part 1c-3a) before
+//!   anything is replaced: a file that can't be rendered is refused like
+//!   one that fails the check, and the files in use stay.
+//!
+//! Nothing starts this yet: the schedule is part 1c-3b.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -33,6 +36,7 @@ use serde::{Deserialize, Serialize};
 use crate::dmrid::fetch::{self, FetchError, Outcome, Timeouts};
 use crate::talkgroups::{Collect, unix_now, write_file};
 
+pub mod render;
 #[cfg(test)]
 mod tests;
 
@@ -103,7 +107,7 @@ pub enum Why {
     Status,
     /// No answer: DNS, connection, TLS, redirects.
     Network,
-    /// The file failed [`check`].
+    /// The file failed [`check`], or can't be rendered.
     Format,
     /// The file or its status couldn't be written.
     Storage,
@@ -313,8 +317,9 @@ impl Downloader {
         self
     }
 
-    /// Download `src` once. A file that arrives whole and passes [`check`]
-    /// replaces `reflectors.json`; otherwise the file is left as it is and
+    /// Download `src` once. A file that arrives whole, passes [`check`] and
+    /// can be rendered replaces `reflectors.json`, and the gateway files
+    /// are written from it; otherwise the files are left as they are and
     /// the reason is returned and kept in the status file.
     pub async fn download(&self, src: &Source) -> Result<Download, Rejected> {
         let mut status = read_status(&self.dir).unwrap_or_default();
@@ -375,8 +380,15 @@ impl Downloader {
         let accepted = tokio::task::spawn_blocking(move || {
             let accepted = check(&fetched.value, last.as_ref())
                 .map_err(|reason| rejected(Why::Format, reason))?;
+            // In memory first: nothing is replaced by a file that can't
+            // become the gateway files.
+            let files =
+                render::render(&fetched.value).map_err(|reason| rejected(Why::Format, reason))?;
             write_file(&dir, REFLECTORS_FILE, &fetched.value)
                 .map_err(|e| rejected(Why::Storage, format!("writing {REFLECTORS_FILE}: {e}")))?;
+            files
+                .install(&dir)
+                .map_err(|e| rejected(Why::Storage, format!("writing {e}")))?;
             Ok::<_, Rejected>(accepted)
         })
         .await

@@ -145,10 +145,11 @@ allow_local = false   # public addresses only; true for your own network
 ```
 
 **Not downloaded yet.** This version checks and stores the setting, and
-still uses the lists that came with the image. The download itself is built
-and tested (below) but nothing starts it: the schedule (every 6 hours) and
-the rendering of the gateway files come in the next part of #741 and #11,
-and nothing in this table changes what the hotspot does until then.
+still uses the lists that came with the image. The download and the
+rendering of the gateway files are built and tested (below) but nothing
+starts them: the schedule (every 6 hours) comes in the next part of #741
+and #11, and nothing in this table changes what the hotspot does until
+then.
 
 **What a download must pass** (decision 123). The file is fetched from
 `url` under the address rule above, also for every redirect, with at most
@@ -162,14 +163,59 @@ use it is checked:
   from the same `url`. The copy that came with the image, and a copy from
   another `url`, are not compared: a mirror of your own may be shorter.
 
+- the gateway files can be rendered from it (next section).
+
 A file that passes is written next to `reflectors.json` and renamed into
-place. Anything else (a refused address, a file that is too big, a timeout,
-an HTTP error, a failed check) leaves `reflectors.json` as it was: the last
-good copy stays in use. `/data/hostfiles/reflectors-status.json` keeps where
+place, and the gateway files after it. Anything else (a refused address, a
+file that is too big, a timeout, an HTTP error, a failed check, a file that
+can't be rendered) leaves `reflectors.json` and the gateway files as they
+were: the last good copy stays in use. `/data/hostfiles/reflectors-status.json` keeps where
 the copy in use came from, when, its entries per list, and for the last
 attempt that failed: when, the kind of failure and a sentence saying why.
 That sentence never quotes the downloaded file. The Host files page will
 show it (a later part of #741).
+
+**The gateway files** (decisions 87 and 124). The gateways don't read
+`reflectors.json`: the hotspot renders their files from it with
+`dvhostfiles`, the crate that renders the project's site, pinned to a
+commit in `crates/ferrospot/Cargo.toml`, so the files match the gateways in
+the same image.
+
+| File | Read by | From | A record needs |
+|---|---|---|---|
+| `YSFHosts.json` | YSFGateway | `lists.ysf` | a name, a country, the YSF details, a port and an address |
+| `P25Hosts.json` | P25Gateway (not in the image yet) | `lists.p25` | a talkgroup number up to 65535 as its designator, a port and an address |
+| `NXDNHosts.json` | NXDNGateway (not in the image yet) | `lists.nxdn` | the same |
+| `M17Hosts.txt` | m17-gateway | `lists.m17` | a designator of 1 to 3 letters or digits (the line is `M17-<designator> <address> <port>`), a port and an address |
+| `ATTRIBUTION.txt` | people | `source` | |
+| `GENERATED_AT` | the pickers, `seed-hostfiles` | `generated_at` | |
+
+- **The credit is in every file:** `_attribution`, `_license`, `_modified`
+  and `_generated_at` in the JSON files, a comment block in `M17Hosts.txt`,
+  from the file's `source`. A file with no credit is refused.
+- **What is taken from the file is limited.** Only the members above are
+  read, so a member a newer generator adds changes nothing. An address must
+  be an IPv4 address in `ipv4` or an IPv6 address in `ipv6`, public or on
+  your own network (`10.x`, `192.168.x`, …, as a list of your own may name
+  a reflector there). A name, the hotspot itself, a link-local, metadata or
+  reserved address is dropped, and with it a record that has no other
+  address. Port 0 is dropped. The credit, the licence and acceptable-use
+  addresses and the "modified" note must each be one line of at most 300
+  characters without control characters, and `generated_at` a UTC time
+  (`2026-12-24T12:00:00Z`); otherwise the whole file is refused. Names and
+  descriptions go into the JSON files as JSON strings.
+- **All or nothing, then file by file.** Everything is rendered in memory
+  before `reflectors.json` is replaced. Each file is then written next to
+  its destination and renamed into place, `GENERATED_AT` last. If one can't
+  be written (a full disk), the download counts as failed with the kind
+  `storage`: the files written so far are new, the others still the old
+  ones, each of them whole, and the next download writes them all again.
+- **A list with nothing usable keeps its file.** When the file has no such
+  list, or none of its records can be used, that gateway file isn't
+  written and the one in use stays.
+- No gateway is restarted for a new list. YSFGateway reads its file again
+  within the hour (`ReloadTime`), m17-gateway at its next start, and
+  FerroSpot's own readers (link control, the pickers) at each request.
 
 `url` and `allow_local` work as in the table above, with one difference:
 this table is as new as its key, so no config is from before it, and there

@@ -13,21 +13,21 @@ use crate::dmrid::fetch::{AddressPolicy, Timeouts};
 use crate::dmrid::tests::fetch_tests::{Reply, Server, ok, status};
 
 /// A fresh directory, removed on drop.
-struct TempDir(PathBuf);
+pub(super) struct TempDir(pub PathBuf);
 
 impl TempDir {
-    fn new(tag: &str) -> Self {
+    pub fn new(tag: &str) -> Self {
         let dir = std::env::temp_dir().join(format!("fsp-refl-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         Self(dir)
     }
 
-    fn file(&self) -> Option<String> {
+    pub fn file(&self) -> Option<String> {
         std::fs::read_to_string(self.0.join(REFLECTORS_FILE)).ok()
     }
 
-    fn status(&self) -> Status {
+    pub fn status(&self) -> Status {
         read_status(&self.0).unwrap_or_default()
     }
 }
@@ -54,7 +54,7 @@ fn doc(ysf: usize, m17: usize) -> String {
     };
     format!(
         r#"{{"format": 1, "generated_at": "2026-12-24T12:00:00Z", "content_hash": "x",
-        "source": {{"name": "DVRef", "license": "CC-BY-4.0"}},
+        "source": {{"name": "DVRef", "license": "CC-BY-4.0", "attribution": "DVRef"}},
         "lists": {{"ysf": {{"count": {ysf}, "entries": [{}]}},
                    "m17": {{"count": {m17}, "entries": [{}]}},
                    "dmr_networks": {{"entries": [{{"network": "BM"}}]}},
@@ -255,7 +255,7 @@ fn the_source_takes_its_address_policy_from_the_config() {
 
 // --- one download -----------------------------------------------------------
 
-fn source(url: &str) -> Source {
+pub(super) fn source(url: &str) -> Source {
     Source {
         enabled: true,
         url: url.into(),
@@ -264,7 +264,7 @@ fn source(url: &str) -> Source {
     }
 }
 
-fn downloader(dir: &TempDir) -> Downloader {
+pub(super) fn downloader(dir: &TempDir) -> Downloader {
     let quick = Timeouts {
         connect: Duration::from_secs(5),
         response: Duration::from_millis(300),
@@ -275,7 +275,7 @@ fn downloader(dir: &TempDir) -> Downloader {
 }
 
 /// The copy that came with the image: a file, and no status.
-fn snapshot(dir: &TempDir) {
+pub(super) fn snapshot(dir: &TempDir) {
     std::fs::write(dir.0.join(REFLECTORS_FILE), "the last good copy").unwrap();
 }
 
@@ -333,9 +333,10 @@ async fn a_good_file_replaces_the_copy_and_is_then_checked_conditionally() {
         !head.contains("if-none-match"),
         "the image's copy has no validators"
     );
-    // No temporary file is left behind.
+    // No temporary file is left behind: the file, its status, and the
+    // credit and time of the render (these entries make no gateway file).
     let names: Vec<_> = std::fs::read_dir(&dir.0).unwrap().flatten().collect();
-    assert_eq!(names.len(), 2, "{names:?}");
+    assert_eq!(names.len(), 4, "{names:?}");
 
     // Again: the validators go out, and a 304 keeps the file.
     assert_eq!(
