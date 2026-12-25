@@ -1181,7 +1181,11 @@ systemd starts at boot, and `compose.example.yaml`).
   `m17.module` with `HostFile` = the bundled `M17Hosts.txt` and, when
   `[hostfiles.own] m17` lists reflectors of your own, `OverrideHostFile` =
   `M17Hosts-own.txt`, rendered next to it (decision 119,
-  [hostfiles](hostfiles.md#entries-of-your-own)), `[MQTT]` on the
+  [hostfiles](hostfiles.md#entries-of-your-own)). A reflector neither file
+  lists is refused at apply, preview and validate, and only warns for the
+  stored config, like `ysf.startup`; the run script waits, checking every
+  minute, instead of starting m17-gateway with an unlisted name, which would
+  exit at once and be restarted by s6 every 2 s (#742). `[MQTT]` on the
   embedded broker with its own account `fsp-m17`, `[Log] Level=INFO` to
   standard error. With `kind = "sx1255"` no `MMDVM-Host.ini` is rendered, so
   MMDVM-Host idles, and the snapshot's `modes` lists `M17` from the config

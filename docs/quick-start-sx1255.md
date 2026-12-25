@@ -222,6 +222,13 @@ reflector = "M17-M17"
 module = "C"
 ```
 
+A name that isn't in the list is refused when you save (#742): m17-gateway
+can't start with it. If a list update later drops the reflector you're set
+to, the status page warns about it and M17 stays off (log line `reflector
+<name> isn't in the M17 reflector list ...`). The hotspot checks the list
+again every minute and starts M17 as soon as the name is back, or when you
+choose another reflector.
+
 ### Testing with echo
 
 Once transmitting is cleared (above), echo checks the radio, the frequency
