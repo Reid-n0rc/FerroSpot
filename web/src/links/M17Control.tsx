@@ -18,7 +18,7 @@ import Link from '../Link.tsx'
 import ProblemText from '../ProblemText.tsx'
 import { postLink, type LinkRequest, type Provider } from './api.ts'
 import { m17Target } from '../status.ts'
-import { alreadyLinked, checkTarget, linkedTo, listedReflector, matchReflectors, notLinked, splitTarget } from './m17.ts'
+import { alreadyLinked, checkTarget, failedFor, linkedTo, listedReflector, matchReflectors, notLinked, splitTarget } from './m17.ts'
 import './m17-control.css'
 import { refreshLinks } from './store.ts'
 
@@ -139,7 +139,8 @@ export default function M17Control({ provider }: { provider: Provider }) {
       setPhase({ kind: 'done', text: tRich('links.m17.already', { target: name(target) }) })
       return
     }
-    // A *Link failed* from before this request isn't its result.
+    // A *Link failed* from before this request, or about another link, isn't
+    // its result.
     const before = link?.since
     void run(
       { action: 'link', target },
@@ -147,7 +148,7 @@ export default function M17Control({ provider }: { provider: Provider }) {
         text: tRich('links.m17.linking', { target: name(target) }),
         done: tRich('links.m17.linkedNow', { target: name(target) }),
         until: (l) => linkedTo(l, check.reflector, check.module),
-        failed: (l) => l?.action === 'failed' && l.since !== before,
+        failed: (l) => failedFor(l, check.reflector, check.module, before),
       },
     )
   }

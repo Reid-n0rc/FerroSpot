@@ -364,6 +364,28 @@ describe('a call on air', () => {
     expect(progress()).toHaveTextContent('Linked to M17-XOR A.')
   })
 
+  it('takes no failure of the old link reported meanwhile as the result', async () => {
+    holding = true
+    const failedDemo = (since: string): Partial<Snapshot> => ({
+      m17_gateway: { ...linked('M17-DEMO', 'C', since), action: 'failed', reason: 'rejected' },
+      last_heard: [],
+    })
+    conn.snapshot = failedDemo('2026-12-20T19:50:00Z')
+    const { rerender } = ui()
+    const field = await reflector()
+    type(field, 'm17-xor a')
+    submit()
+    await waitFor(() => expect(posts).toEqual([{ action: 'link', target: 'M17-XOR A' }]))
+    // m17-gateway reports the old link failing again while the request is out.
+    feed(rerender, failedDemo('2026-12-20T20:01:00Z'))
+    await act(async () => hold!.release(json(applied)))
+    expect(progress()).toHaveTextContent('Linking to M17-XOR A…')
+    expect(progress()).not.toHaveTextContent('refused the link')
+    feed(rerender, { m17_gateway: linked('M17-XOR', 'A', '2026-12-20T20:02:00Z'), last_heard: [] })
+    expect(progress()).toHaveTextContent('Linked to M17-XOR A.')
+    expect(field).toHaveValue('')
+  })
+
   it('says nothing was changed when the call outlasts the wait', async () => {
     replies = [{ status: 409, body: { applied: false, error: 'A call is still in progress on M17.', busy: ['M17'] } }]
     ui()

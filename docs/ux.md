@@ -1376,8 +1376,10 @@ the radio).
     was changed. Try again once it ends.*
   - **Result, from the stream:** *Linked to M17-XOR A.* (the search field
     empties) or *Unlinked. The hotspot no longer relays a reflector.*; a
-    *Link failed* reported after the request in the row's own words; after
-    20 s with no report the same line as YSF, with System → Logs; *Saved,
+    *Link failed* for that reflector and module reported after the request
+    in the row's own words (a failure of the old link meanwhile isn't the
+    result); after 20 s with no report the same line as YSF, with System →
+    Logs; *Saved,
     but m17-gateway didn't restart. Open System to check it.* when the
     restart failed; otherwise the server's sentence. Failures are in the
     error tone, in the same polite live region; focus never moves to it.
