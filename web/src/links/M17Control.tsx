@@ -18,12 +18,16 @@ import Link from '../Link.tsx'
 import ProblemText from '../ProblemText.tsx'
 import { postLink, type LinkRequest, type Provider } from './api.ts'
 import { m17Target } from '../status.ts'
-import { alreadyLinked, checkTarget, failedFor, linkedTo, listedReflector, matchReflectors, notLinked, splitTarget } from './m17.ts'
+import { alreadyLinked, checkTarget, failedFor, linkedTo, listedReflector, M17_MAX_RESULTS, matchReflectors, notLinked, ownEntry, splitTarget } from './m17.ts'
 import './m17-control.css'
 import { refreshLinks } from './store.ts'
 
 /** How long to wait for m17-gateway to report the new link once it restarted. */
 export const M17_SETTLE_MS = 20_000
+
+/** Settings → Host files with the M17 row open, where *Your own entries*
+ * are (#740). */
+export const M17_OWN_ENTRIES = '/settings/hostfiles#m17'
 
 const FEED = feedSlice('m17_gateway', 'last_heard')
 
@@ -54,6 +58,7 @@ export default function M17Control({ provider }: { provider: Provider }) {
   const feed = useFeedSlice(FEED).snapshot
   const link = feed?.m17_gateway
   const list = provider.m17?.reflectors ?? []
+  const own = provider.m17?.own ?? []
   const current = provider.m17?.current
   const [reflector, setReflector] = useState('')
   const [module, setModule] = useState(current?.module?.toUpperCase() ?? '')
@@ -93,7 +98,7 @@ export default function M17Control({ provider }: { provider: Provider }) {
   const callOnAir = feed?.last_heard?.some((c) => c.mode === provider.callMode && c.state === 'start') ?? false
   const waitingForCall = phase.kind === 'sending' && callOnAir
   const noList = list.length === 0
-  const matches = matchReflectors(list, reflector)
+  const matches = matchReflectors(list, reflector, M17_MAX_RESULTS, own)
   const selected = listedReflector(list, reflector)
   const check = checkTarget(list, reflector, module)
 
@@ -127,7 +132,11 @@ export default function M17Control({ provider }: { provider: Provider }) {
           ? t('links.m17.badModule')
           : typed === ''
             ? t('links.m17.noReflector')
-            : tRich('links.m17.notListed', { reflector: name(typed) })
+            : (
+                <>
+                  {tRich('links.m17.notListed', { reflector: name(typed) })} <Link to={M17_OWN_ENTRIES}>{t('links.addOwn')}</Link>
+                </>
+              )
       setInvalid({ field: check.field, text })
       ;(check.field === 'reflector' ? reflectorField : moduleField).current?.focus()
       return
@@ -223,16 +232,39 @@ export default function M17Control({ provider }: { provider: Provider }) {
         </p>
         {matches.shown.length > 0 && (
           <ul className="link-results m17-results" aria-label={t('links.m17.results')}>
-            {matches.shown.map((r) => (
-              <li key={r}>
-                <button type="button" className="button link-result" aria-pressed={r === selected} disabled={busy} onClick={() => pick(r)}>
-                  {r === selected && <Icon name="check" />}
-                  <span className="link-name" translate="no">
-                    {r}
-                  </span>
-                </button>
-              </li>
-            ))}
+            {matches.shown.map((r) => {
+              const yours = ownEntry(own, r)
+              // One only you have has no downloaded details: its address
+              // stands where they would be. The text is in the order the
+              // name is said (WCAG 2.5.3); the tag is shown before the
+              // address (`m17-control.css`).
+              const address = yours && !yours.replaces ? yours.address : undefined
+              const said = yours && (address ? t('links.m17.yoursAt', { name: r, address }) : t('links.m17.yours', { name: r }))
+              return (
+                <li key={r}>
+                  <button type="button" className="button link-result" aria-label={said} aria-pressed={r === selected} disabled={busy} onClick={() => pick(r)}>
+                    {r === selected && <Icon name="check" />}
+                    <span className="link-name" translate="no">
+                      {r}
+                    </span>
+                    {address && (
+                      <>
+                        {' '}
+                        <span className="m17-address mono" translate="no">
+                          {address}
+                        </span>
+                      </>
+                    )}
+                    {yours && (
+                      <>
+                        {' '}
+                        <span className="link-tag">{t('links.browse.yoursTag')}</span>
+                      </>
+                    )}
+                  </button>
+                </li>
+              )
+            })}
           </ul>
         )}
         <div className="m17-field m17-module">

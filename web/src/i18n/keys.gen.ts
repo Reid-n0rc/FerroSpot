@@ -334,6 +334,7 @@ export interface Messages {
   'gps.settings.useLocation': Record<never, never>
   'help.about': { label: string | number }
   'help.howThisWorks': Record<never, never>
+  'links.addOwn': Record<never, never>
   'links.browse.allRegions': Record<never, never>
   'links.browse.allTypes': Record<never, never>
   'links.browse.bar': Record<never, never>
@@ -354,6 +355,7 @@ export interface Messages {
   'links.browse.viewAll': Record<never, never>
   'links.browse.viewFavourites': Record<never, never>
   'links.browse.viewRecent': Record<never, never>
+  'links.browse.yoursTag': Record<never, never>
   'links.busy': Record<never, never>
   'links.change': Record<never, never>
   'links.changeTitle': Record<never, never>
@@ -411,6 +413,8 @@ export interface Messages {
   'links.m17.unlinkedNow': Record<never, never>
   'links.m17.unlinking': Record<never, never>
   'links.m17.waitingCall': Record<never, never>
+  'links.m17.yours': { name: string | number }
+  'links.m17.yoursAt': { name: string | number; address: string | number }
   'links.noChange': { logs: string | number }
   'links.signInLink': Record<never, never>
   'links.signInToChange': { signIn: string | number }

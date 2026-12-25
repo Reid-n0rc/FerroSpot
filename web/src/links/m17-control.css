@@ -77,6 +77,21 @@
   margin: 0;
 }
 
+/* The address of a reflector only you have, shown after its name and tag
+ * (it comes before the tag in the text, as the name is said); a long
+ * hostname wraps inside the button, never past it. */
+.m17-address {
+  order: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.link-result[aria-pressed='true'] .m17-address {
+  color: inherit;
+}
+
 .m17-control .link-progress[data-phase='failed'] {
   color: var(--error-fg);
 }

@@ -1,5 +1,18 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Taken for #740 part C (the *Yours* tag in the M17 picker) on 2026-12-25 from
+`vite build --mode demo` of the branch on `main` @ `68305ba8`, same set-up as
+the entries below (Playwright 1.66, Chromium, reduced motion, 2× pixels, clock
+2026-12-19 12:02:30Z, light). New: `links-browse-yours-desktop` (1280×800) and
+`links-browse-yours-mobile` (390×844): `?demo-m17`, signed in, with two made-up
+entries of its own saved through the demo's config API (`M17-ABC`, which only
+the entries have, and `M17-USA`, which replaces a downloaded one), `m17-` typed
+in *Find an M17 reflector*. `links-not-listed-add-own-mobile` (390×844): the
+same hotspot, `m17-sec` typed and Enter pressed. axe (WCAG 2.x A/AA plus
+`target-size`) found nothing in the M17 tile in these states or with a match
+of yours chosen, light or dark. No other screenshot was retaken: no other
+state of the panel changes.
+
 Taken for #740 part B3 (the box's lines in *Review changes*) on 2026-12-25
 from `vite build --mode demo` of the branch on `main` @ `2dea2150`, same
 set-up as the entries below (Playwright 1.66, Chromium, reduced motion, 2×
