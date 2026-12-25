@@ -33,9 +33,12 @@ fn a_config_without_the_key_keeps_any_address() {
     assert_eq!(c.hostfiles.dmr_ids.allow_local, None);
     assert_eq!(errors(&c), Vec::<String>::new());
     assert_eq!(Reach::of_dmr_ids(&c.hostfiles.dmr_ids), Reach::Any);
-    // Written out again (`GET /api/v1/config`), it still has no key.
+    // Written out again (`GET /api/v1/config`), it still has no key: the
+    // only one is the reflector lists', which is never left out.
     let again = crate::secrets::to_toml(&c);
-    assert!(!again.contains("allow_local"), "{again}");
+    let keys: Vec<_> = again.match_indices("allow_local").collect();
+    let reflectors = again.find("[hostfiles.reflectors]").unwrap();
+    assert!(keys.len() == 1 && keys[0].0 > reflectors, "{again}");
     let c: Config = toml::from_str(&again).unwrap();
     assert_eq!(c.hostfiles.dmr_ids.allow_local, None);
 }
@@ -49,7 +52,7 @@ fn a_config_written_from_the_defaults_has_the_key_at_public_only() {
     let written = crate::secrets::to_toml(&c);
     assert_eq!(
         written.matches("allow_local = false").count(),
-        2,
+        3,
         "{written}"
     );
     // The default sources aren't held to anything, and nothing is logged.
@@ -177,5 +180,125 @@ fn the_log_names_a_source_without_the_key_and_one_without_encryption() {
         "enabled = false\nurl = \"http://192.168.1.10/user.csv\"",
         "",
     );
+    assert_eq!(paths(&off), Vec::<String>::new());
+}
+
+/// The example with `[hostfiles.reflectors]` as given.
+fn reflectors(lines: &str) -> Config {
+    toml::from_str(&format!("{EXAMPLE}\n[hostfiles.reflectors]\n{lines}\n"))
+        .expect("the example with its reflector source set is a config")
+}
+
+#[test]
+fn the_reflector_source_defaults_to_the_project_site() {
+    // A config from before the table (NFR-12): the default source, on,
+    // held to nothing, and nothing to say or refuse.
+    let old: Config = toml::from_str(EXAMPLE).unwrap();
+    let r = &old.hostfiles.reflectors;
+    assert_eq!(
+        (r.enabled, r.url.as_str(), r.allow_local),
+        (true, "https://hostfiles.nz0p.com/reflectors.json", false)
+    );
+    assert_eq!(Reach::of_reflectors(r), Reach::Any);
+    assert_eq!(errors(&old), Vec::<String>::new());
+    // A source of your own, then back to the default: by removing the
+    // line, or by writing the default address.
+    let own = reflectors("url = \"https://hosts.example.org/reflectors.json\"");
+    assert_ne!(own.hostfiles.reflectors, old.hostfiles.reflectors);
+    for back in [String::new(), format!("url = \"{DEFAULT_REFLECTORS_URL}\"")] {
+        assert_eq!(
+            reflectors(&back).hostfiles.reflectors,
+            old.hostfiles.reflectors
+        );
+    }
+    // It can be switched off, and is written out whole.
+    let off = reflectors("enabled = false");
+    assert!(!off.hostfiles.reflectors.enabled);
+    let written = crate::secrets::to_toml(&old);
+    assert!(
+        written.contains(&format!(
+            "[hostfiles.reflectors]\nenabled = true\nurl = \"{DEFAULT_REFLECTORS_URL}\"\n\
+             allow_local = false\n"
+        )),
+        "{written}"
+    );
+}
+
+#[test]
+fn a_reflector_source_of_your_own_is_public_only_unless_opted_in() {
+    let url = "url = \"https://hosts.example.org/reflectors.json\"";
+    // Without the key it is held to public addresses: this table has no
+    // "before" in which it went anywhere.
+    for (key, want) in [
+        ("", Reach::PublicOnly),
+        ("allow_local = false", Reach::PublicOnly),
+        ("allow_local = true", Reach::OwnNetwork),
+    ] {
+        let c = reflectors(&format!("{url}\n{key}"));
+        assert_eq!(Reach::of_reflectors(&c.hostfiles.reflectors), want, "{key}");
+        assert_eq!(errors(&c), Vec::<String>::new(), "{key}");
+        assert_eq!(notices(&c), [], "{key}");
+    }
+    // Back at the default URL, the key holds nothing.
+    let c = reflectors("allow_local = true");
+    assert_eq!(Reach::of_reflectors(&c.hostfiles.reflectors), Reach::Any);
+}
+
+#[test]
+fn a_local_address_in_the_reflector_url_is_refused_unless_opted_in() {
+    // The host, what its address is, and whether the opt-in allows it.
+    for (host, kind, own) in [
+        ("192.168.1.10", "private network", true),
+        ("[fd12:3456::1]", "private network", true),
+        ("100.64.0.7", "carrier NAT", true),
+        ("127.0.0.1:8080", "loopback", false),
+        ("localhost", "loopback", false),
+        ("169.254.169.254", "cloud metadata", false),
+        ("[fe80::1]", "link-local", false),
+    ] {
+        let url = format!("url = \"http://{host}/reflectors.json\"");
+        let never = format!(
+            "hostfiles.reflectors.url: is a {kind} address, which can't be a download source"
+        );
+        let opt_in = format!(
+            "hostfiles.reflectors.url: is a {kind} address; to download from a mirror on your \
+             own network, set allow_local = true in [hostfiles.reflectors]"
+        );
+        // The key left out refuses as `false` does.
+        let unset = errors(&reflectors(&url));
+        let held = errors(&reflectors(&format!("{url}\nallow_local = false")));
+        let allowed = errors(&reflectors(&format!("{url}\nallow_local = true")));
+        assert_eq!(unset, held, "{host}");
+        if own {
+            assert_eq!((held, allowed), (vec![opt_in], vec![]), "{host}");
+        } else {
+            assert_eq!(
+                (held, allowed),
+                (vec![never.clone()], vec![never]),
+                "{host}"
+            );
+        }
+    }
+    // A name is judged when it is looked up, and a URL that isn't one is
+    // reported once.
+    let named = reflectors("url = \"https://nas.lan/reflectors.json\"");
+    assert_eq!(errors(&named), Vec::<String>::new());
+    let got = errors(&reflectors("url = \"file:///data/reflectors.json\""));
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert!(got[0].starts_with("hostfiles.reflectors.url: "), "{got:?}");
+    // A key that isn't one is refused, as in the other tables.
+    let text = format!("{EXAMPLE}\n[hostfiles.reflectors]\nallow_locl = true\n");
+    assert!(toml::from_str::<Config>(&text).is_err());
+}
+
+#[test]
+fn the_log_names_a_reflector_source_without_encryption() {
+    let paths = |c: &Config| -> Vec<String> { notices(c).into_iter().map(|n| n.path).collect() };
+    let lan = "url = \"http://192.168.1.10/reflectors.json\"\nallow_local = true";
+    assert_eq!(paths(&reflectors(lan)), ["hostfiles.reflectors.url"]);
+    // Never the missing key: left out, it is `false`.
+    let public = reflectors("url = \"http://hosts.example.org/reflectors.json\"");
+    assert_eq!(paths(&public), ["hostfiles.reflectors.url"]);
+    let off = reflectors(&format!("enabled = false\n{lan}"));
     assert_eq!(paths(&off), Vec::<String>::new());
 }

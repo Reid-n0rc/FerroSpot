@@ -727,6 +727,14 @@
             "m17": []
           }
         },
+        "reflectors": {
+          "$ref": "#/$defs/Reflectors",
+          "default": {
+            "allow_local": false,
+            "enabled": true,
+            "url": "https://hostfiles.nz0p.com/reflectors.json"
+          }
+        },
         "talkgroups": {
           "$ref": "#/$defs/Talkgroups",
           "default": {
@@ -1181,6 +1189,28 @@
       },
       "type": "object"
     },
+    "Reflectors": {
+      "additionalProperties": false,
+      "description": "Where the reflector lists come from (YSF, P25, NXDN, M17, URF and\nD-Star, decision 87): one file, `reflectors.json`, from the project's\nhost-file site or a generator you run yourself. This build doesn't\ndownload it yet and uses the lists that came with the image; the\ndownload is a later part of #741 (`docs/hostfiles.md`).",
+      "properties": {
+        "allow_local": {
+          "default": false,
+          "description": "Whether the download may go to an address on your own network, for a\ngenerator or mirror you run yourself. `false` (also when left out):\npublic addresses only. `true`: a private network address is allowed\ntoo (`10.x`, `172.16`-`31.x`, `192.168.x`, `fc00::/7`, and carrier\nNAT's `100.64`-`127.x`). Either way, this machine itself, link-local\nand cloud metadata addresses are refused. It applies to a `url`\nother than the default (`docs/hostfiles.md`, \"A source of your\nown\").",
+          "type": "boolean"
+        },
+        "enabled": {
+          "default": true,
+          "description": "Download the lists. When off, the copy already on the hotspot is\nstill used.",
+          "type": "boolean"
+        },
+        "url": {
+          "default": "https://hostfiles.nz0p.com/reflectors.json",
+          "description": "Where to download them from: an `http://` or `https://` URL of a\n`reflectors.json` as dvHostFileGeneration writes it. At most 512\nbytes.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "Region": {
       "description": "ITU region (Radio Regulations, Article 5, Section I).",
       "enum": [
@@ -1531,6 +1561,11 @@
         },
         "own": {
           "m17": []
+        },
+        "reflectors": {
+          "allow_local": false,
+          "enabled": true,
+          "url": "https://hostfiles.nz0p.com/reflectors.json"
         },
         "talkgroups": {
           "allow_local": false,

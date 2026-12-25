@@ -73,6 +73,7 @@ fn validate_urls(config: &Config, errors: &mut Vec<ValidationError>) {
     for (path, url) in [
         ("hostfiles.dmr_ids.url", &config.hostfiles.dmr_ids.url),
         ("hostfiles.talkgroups.url", &config.hostfiles.talkgroups.url),
+        ("hostfiles.reflectors.url", &config.hostfiles.reflectors.url),
         ("updates.url", &config.updates.url),
         ("dmr.brandmeister_api", &config.dmr.brandmeister_api),
     ] {
