@@ -44,6 +44,17 @@ const fn split(id: u32) -> Option<u32> {
     }
 }
 
+/// The hotspot suffix (`essid`) in `id`, if `id` is `station` plus a suffix
+/// from 01 to 99: the login ID decision 112 enters as the station ID and a
+/// suffix, not as an `id`.
+pub(crate) fn suffix_on(id: u32, station: u32) -> Option<u8> {
+    if split(id) == Some(station) {
+        u8::try_from(id % 100).ok()
+    } else {
+        None
+    }
+}
+
 /// What is wrong with `id` as the station's DMR ID, if anything. Names the
 /// value, so a restored or imported one says what it was.
 pub(crate) fn station_id_problem(id: u32) -> Option<String> {
