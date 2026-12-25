@@ -7,6 +7,7 @@ import { interrupted } from '../serviceModes.ts'
 import { changedPaths, deepEqual, getIn, shownNumber, shownOn } from './model.ts'
 import { loginOf, stationBase } from './dmr/loginId.ts'
 import { carriedSlots, slotChoice, type SlotChoice } from './dmr/talkgroups.ts'
+import { HOSTFILE_ROWS } from './hostfiles/rows.ts'
 import { PAGE_WORDS, PAGES, pagePaths, type FieldSpec, type Key } from './pages.ts'
 import { parsePath, pathText, type Setting } from './schema.ts'
 import { changeCount, type ApplyState, type Editor } from './store.ts'
@@ -171,6 +172,53 @@ export function loginRows(c: Change, saved: Doc, draft: Doc): { name: string; va
       value: t('settings.review.changed', { from, to: text(loginOf(after, stationBase(draft))) }),
     },
   ]
+}
+
+/** Most lines of a box the review lists; the rest are counted. */
+export const SHOWN_OWN_LINES = 10
+
+/** A line of a list's box of entries of your own that an apply adds or
+ * takes away. */
+export interface OwnLine {
+  kind: 'added' | 'removed'
+  text: string
+}
+
+/** The lines of `all` that `other` doesn't hold, a line as often as it is
+ * there more. */
+function without(all: readonly string[], other: readonly string[]): string[] {
+  const left = new Map<string, number>()
+  for (const l of other) left.set(l, (left.get(l) ?? 0) + 1)
+  return all.filter((l) => {
+    const n = left.get(l) ?? 0
+    if (n > 0) left.set(l, n - 1)
+    return n === 0
+  })
+}
+
+/** A change to a list's box of entries of your own (#740, UI criterion 14)
+ * as its lines: those added, then those removed, notes included, read from
+ * the two documents (the preview cuts a value short). Empty lines and the
+ * spaces at a line's ends don't count; `more` is how many lines are over
+ * `SHOWN_OWN_LINES`. `undefined` for any other change. */
+export function ownLines(c: { path: string }, saved: Doc, draft: Doc): { name: string; lines: OwnLine[]; more: number } | undefined {
+  const row = HOSTFILE_ROWS.find((r) => r.own?.path === c.path)
+  if (!row) return undefined
+  const at = (doc: Doc) => {
+    const v = getIn(doc, parsePath(c.path))
+    return Array.isArray(v) ? v.map((l) => String(l).trim()).filter(Boolean) : []
+  }
+  const before = at(saved)
+  const after = at(draft)
+  const lines: OwnLine[] = [
+    ...without(after, before).map((text) => ({ kind: 'added' as const, text })),
+    ...without(before, after).map((text) => ({ kind: 'removed' as const, text })),
+  ]
+  return {
+    name: t('settings.review.inList', { entry: t(row.name), setting: t('settings.hostfiles.own') }),
+    lines: lines.slice(0, SHOWN_OWN_LINES),
+    more: Math.max(0, lines.length - SHOWN_OWN_LINES),
+  }
 }
 
 /** The settings page that shows the setting at `path`, if any. */

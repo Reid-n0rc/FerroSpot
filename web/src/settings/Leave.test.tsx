@@ -168,6 +168,20 @@ describe('leaving Settings with unsaved changes (#337 part 2)', () => {
     expect(window.location.pathname).toBe('/activity')
   })
 
+  it('asks for a change in a box of your own entries, like any field (#740)', async () => {
+    window.history.replaceState(null, '', '/settings/hostfiles')
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'M17 reflectors' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Your own entries M17 reflectors' }), { target: { value: 'M17-ABC m17.example.org 17000' } })
+    await settle()
+    fireEvent.click(within(main()).getByRole('link', { name: 'Activity' }))
+    const dialog = screen.getByRole('alertdialog', { name: 'Unsaved changes' })
+    expect(dialog).toHaveAccessibleDescription('1 change on Host files is not applied yet.')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Stay and review' }))
+    expect(window.location.pathname).toBe('/settings/hostfiles')
+    expect(screen.getByRole('textbox', { name: 'Your own entries M17 reflectors' })).toHaveValue('M17-ABC m17.example.org 17000')
+  })
+
   it('asks before signing out, and signs out only once left', async () => {
     await edited()
     const logouts = () => calls.filter((c) => c.url.endsWith('/auth/logout'))

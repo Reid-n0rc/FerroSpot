@@ -1,5 +1,18 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Taken for #740 part B3 (the box's lines in *Review changes*) on 2026-12-25
+from `vite build --mode demo` of the branch on `main` @ `2dea2150`, same
+set-up as the entries below (Playwright 1.66, Chromium, reduced motion, 2×
+pixels, clock 2026-12-19 12:02:30Z). New: `settings-review-hostfiles-desktop`
+(1280×800, light). The demo's saved config was changed through its config API
+to a hotspot that runs M17 (`[modem] kind = "sx1255"`, `[m17] enabled = true`)
+with two made-up entries of its own, so the sheet shows what such a hotspot
+says: one line removed, a note and a line added, and *M17 goes off the air for
+a few seconds while m17-gateway restarts.* axe (WCAG 2.x A/AA plus
+`target-size`) found nothing on the page with the sheet open, light or dark.
+No other screenshot was retaken: the sheet's other rows keep their markup and
+styles.
+
 Taken for #740 part B2a (the *Your own entries* box in the *M17 reflectors*
 row) on 2026-12-24 from `vite build --mode demo` of the branch on `main` @
 `f29b5d0c`, same set-up as the entries below (Playwright 1.66, Chromium,

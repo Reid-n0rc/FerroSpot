@@ -236,10 +236,16 @@ function restartsFor(path: string): string[] {
   if (path.startsWith('dmr.')) return ['mmdvm-host', 'dmrgateway']
   if (path.startsWith('ysf.')) return ['mmdvm-host', 'ysfgateway']
   if (path.startsWith('mqtt.')) return ['mosquitto', 'mmdvm-host', 'dmrgateway', 'ysfgateway']
+  // Your own M17 reflectors (#740): the list m17-gateway reads.
+  if (path === 'hostfiles.own.m17') return ['m17-gateway']
   return []
 }
 
-const ORDER = ['mosquitto', 'mmdvm-host', 'dmrgateway', 'ysfgateway', 'mmdvm-display']
+const ORDER = ['mosquitto', 'mmdvm-host', 'dmrgateway', 'ysfgateway', 'mmdvm-display', 'm17-gateway']
+
+/** Whether `doc` runs m17-gateway (`m17::enabled`): M17 on, on an SX1255.
+ * A config that doesn't has no list for it, so nothing of M17's restarts. */
+const runsM17 = (doc: Doc): boolean => isTable(doc.m17) && doc.m17.enabled === true && isTable(doc.modem) && doc.modem.kind === 'sx1255'
 
 /** The modes a restart of these services interrupts (`apply/idle.rs`). */
 function interrupted(restarts: string[]): string[] {
@@ -247,6 +253,7 @@ function interrupted(restarts: string[]): string[] {
   for (const s of restarts) {
     if (s === 'dmrgateway') modes.add('DMR')
     else if (s === 'ysfgateway') modes.add('YSF')
+    else if (s === 'm17-gateway') modes.add('M17')
     else if (s !== 'mmdvm-display') ['DMR', 'YSF'].forEach((m) => modes.add(m))
   }
   return [...modes]
@@ -274,7 +281,7 @@ export function demoPreview(candidate: Doc, now: number) {
       secret,
     })
   }
-  const restarts = ORDER.filter((s) => changes.some((c) => restartsFor(c.path).includes(s)))
+  const restarts = ORDER.filter((s) => (s !== 'm17-gateway' || runsM17(candidate)) && changes.some((c) => restartsFor(c.path).includes(s)))
   const busy = interrupted(restarts).filter((m) => onAir(now).includes(m))
   return { valid: true, current: 'valid', changes, more: 0, busy, restarts }
 }

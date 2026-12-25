@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.tsx'
 import { resetAuth } from '../auth/session.ts'
-import { demoConfigResponse, resetDemoConfig } from '../demo/config.ts'
+import { DEMO_CONFIG, demoConfigResponse, resetDemoConfig, setDemoConfig } from '../demo/config.ts'
 import { PERIOD_S, snapshotAt } from '../demo/scenario.ts'
 import { filterItems, STATIC_ITEMS } from '../palette.ts'
 import { DISPLAY_DEFAULTS, displayPref } from '../prefs/display.ts'
@@ -1062,6 +1062,67 @@ describe('Host files → one row per list (#740)', () => {
       expect(items).toHaveLength(6)
       expect(items[5]).toHaveTextContent(/^and 4 more lines$/)
       expect(button).toHaveAccessibleName(/^M17 reflectors, 9 lines need fixing/)
+    })
+
+    // Review changes (#740 part B3, UI criteria 14 and 15).
+    describe('in Review changes', () => {
+      const SAVED = ['M17-OLD 192.0.2.1 17000', 'M17-ABC m17.example.org 17000']
+      const withOwn = (config = DEMO_CONFIG) => setDemoConfig(`${config}\n[hostfiles.own]\nm17 = ${JSON.stringify(SAVED)}\n`)
+      /** The box edited and the review sheet open. */
+      async function review(text: string) {
+        render(<Settings page="hostfiles" />)
+        fireEvent.click(await screen.findByRole('button', { name: 'M17 reflectors, 2 of your own' }))
+        fireEvent.change(screen.getByRole('textbox', { name: NAME }), { target: { value: text } })
+        await settle()
+        fireEvent.click(screen.getByRole('button', { name: 'Review and apply' }))
+        return screen.getByRole('dialog', { name: 'Review changes' })
+      }
+      const lines = (sheet: HTMLElement) => [...sheet.querySelectorAll('.cfg-own-lines li')].map((li) => li.textContent)
+
+      it('shows the box under Host files as the lines added and removed, and has no Save of its own', async () => {
+        withOwn()
+        const sheet = await review('M17-ABC m17.example.org 17000\n# the club\nM17-NEW 192.0.2.9 17000')
+        const group = within(sheet).getByRole('heading', { level: 4, name: /^Host files/ }).closest('section')!
+        expect(within(group).getByText('M17 reflectors: Your own entries')).toBeInTheDocument()
+        expect(lines(group)).toEqual(['Added: # the club', 'Added: M17-NEW 192.0.2.9 17000', 'Removed: M17-OLD 192.0.2.1 17000'])
+        // Each line as typed, left to right and never translated; no list cut short with an arrow.
+        const code = within(group).getByText('M17-NEW 192.0.2.9 17000')
+        expect(code.tagName).toBe('CODE')
+        expect(code).toHaveAttribute('translate', 'no')
+        expect(code).toHaveAttribute('dir', 'ltr')
+        expect(group).not.toHaveTextContent('→')
+        // The demo hotspot has M17 off: no list is written for m17-gateway, so nothing restarts.
+        expect(within(sheet).getByText('Nothing restarts; the change takes effect at once.')).toBeInTheDocument()
+        // The row has no Save or Apply of its own: the draft is applied from the bar, like any field.
+        expect(within(screen.getByRole('group', { name: 'M17 reflectors', hidden: true })).queryByRole('button', { name: /save|apply/i, hidden: true })).toBeNull()
+        fireEvent.click(within(sheet).getByRole('button', { name: 'Apply' }))
+        expect(await within(sheet).findByRole('status')).toHaveTextContent('Applied. Nothing needed a restart.')
+        expect(calls.find((c) => c.method === 'PUT')!.body).toContain('"M17-NEW 192.0.2.9 17000"')
+      })
+
+      it('says M17 goes off the air while m17-gateway restarts, where the hotspot runs M17', async () => {
+        withOwn(`${DEMO_CONFIG.replace('kind = "serial"', 'kind = "sx1255"')}\n[m17]\nenabled = true\n`)
+        const sheet = await review(`${SAVED.join('\n')}\nM17-NEW 192.0.2.9 17000`)
+        expect(screen.getByTestId('config-bar')).toHaveTextContent('1 change · M17 goes off the air')
+        expect(lines(sheet)).toEqual(['Added: M17-NEW 192.0.2.9 17000'])
+        expect(within(sheet).getByText('M17 goes off the air for a few seconds while m17-gateway restarts.')).toBeInTheDocument()
+        fireEvent.click(within(sheet).getByRole('button', { name: 'Apply' }))
+        expect(await within(sheet).findByRole('status')).toHaveTextContent('Applied. Restarted m17-gateway.')
+      })
+
+      it('lists 10 lines and counts the rest, and says so when only the order changed', async () => {
+        withOwn()
+        const many = Array.from({ length: 12 }, (_, i) => `M17-N${String(i).padStart(2, '0')} 192.0.2.${i + 1} 17000`)
+        const sheet = await review([...SAVED, ...many].join('\n'))
+        expect(lines(sheet)).toEqual([...many.slice(0, 10).map((l) => `Added: ${l}`), 'and 2 more lines'])
+        fireEvent.keyDown(document, { key: 'Escape' })
+        fireEvent.change(screen.getByRole('textbox', { name: NAME }), { target: { value: [...SAVED].reverse().join('\n') } })
+        await settle()
+        fireEvent.click(screen.getByRole('button', { name: 'Review and apply' }))
+        const again = screen.getByRole('dialog', { name: 'Review changes' })
+        expect(lines(again)).toEqual([])
+        expect(within(again).getByText('The same lines, in another order or with other spacing.')).toBeInTheDocument()
+      })
     })
   })
 
