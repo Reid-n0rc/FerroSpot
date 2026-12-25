@@ -1619,6 +1619,236 @@ async fn an_rf_over_across_the_limit_is_ended_and_calls_are_let_in_after_the_id(
     );
 }
 
+#[test]
+fn a_call_that_raced_the_hold_off_is_ended_at_the_release() {
+    let feed = Feed::default();
+    feed.set_connected(true);
+    let remote = Recorder {
+        sent: Mutex::new(Vec::new()),
+        answer: Mutex::new(Ok(())),
+    };
+    let mut hold = HoldOff {
+        feed: &feed,
+        remote: &remote,
+        modes: &["dmr"],
+        told: None,
+        ended: false,
+    };
+    hold.set(true, true);
+    assert_eq!(remote.take(), "disable dmr");
+    // MMDVM-Host published this start before the disable reached it, and
+    // passes no end on while DMR is disabled.
+    let start = r#"{"DMR": {"action": "start", "source": "rf", "slot": 2,
+        "src_id": 3100001, "dst_id": 91, "group": "yes"}}"#;
+    feed.apply("mmdvm-host", start.as_bytes(), "t");
+    assert!(feed.air().in_call, "listed on air while held off");
+    hold.set(false, false);
+    assert_eq!(remote.take(), "mode lockout; enable dmr; mode idle");
+    assert!(!feed.air().in_call, "ended at the release");
+}
+
+#[test]
+fn the_release_ends_only_the_held_modes_calls_also_when_dropped() {
+    let feed = Feed::default();
+    feed.set_connected(true);
+    let remote = Recorder {
+        sent: Mutex::new(Vec::new()),
+        answer: Mutex::new(Ok(())),
+    };
+    let mut hold = HoldOff {
+        feed: &feed,
+        remote: &remote,
+        modes: &["dmr"],
+        told: None,
+        ended: false,
+    };
+    hold.set(true, true);
+    assert_eq!(remote.take(), "disable dmr");
+    // YSF isn't held off, so its call is real and its end still comes.
+    let ysf = r#"{"YSF": {"action": "start", "source": "network",
+        "src_callsign": "N0CALL", "dg-id": 0, "reflector": ""}}"#;
+    feed.apply("mmdvm-host", ysf.as_bytes(), "t");
+    let dmr = r#"{"DMR": {"action": "start", "source": "rf", "slot": 2,
+        "src_id": 3100001, "dst_id": 91, "group": "yes"}}"#;
+    feed.apply("mmdvm-host", dmr.as_bytes(), "t");
+    let on_air = |feed: &Feed| -> Vec<String> {
+        let calls = feed.snapshot().last_heard;
+        let on = calls.iter().filter(|c| c.state == "start");
+        on.map(|c| c.mode.clone()).collect()
+    };
+    assert_eq!(on_air(&feed), ["DMR", "YSF"]);
+    // An apply or the shutdown drops the hold-off while it is on.
+    drop(hold);
+    assert_eq!(remote.take(), "mode lockout; enable dmr; mode idle");
+    assert_eq!(on_air(&feed), ["YSF"], "only the held mode's call is ended");
+}
+
+#[test]
+fn a_release_tried_again_ends_no_call_that_started_since() {
+    let feed = Feed::default();
+    feed.set_connected(true);
+    let remote = Recorder {
+        sent: Mutex::new(Vec::new()),
+        answer: Mutex::new(Ok(())),
+    };
+    let mut hold = HoldOff {
+        feed: &feed,
+        remote: &remote,
+        modes: &["dmr"],
+        told: None,
+        ended: false,
+    };
+    let answer = |a| *remote.answer.lock().expect("not poisoned") = a;
+    hold.set(true, true);
+    assert_eq!(remote.take(), "disable dmr");
+    call(&feed, "start"); // raced the disable
+    answer(Err(CommandError::Failed));
+    hold.set(false, false);
+    assert_eq!(remote.take(), "mode lockout", "stopped at the failed send");
+    assert!(!feed.air().in_call, "ended at the first try");
+    // With a later command failing, `enable dmr` may have reached
+    // MMDVM-Host: a call that starts now is real, and the timer must go on
+    // seeing it on air (it sends no ID over it).
+    call(&feed, "start");
+    answer(Ok(()));
+    hold.set(false, false);
+    assert_eq!(remote.take(), "mode lockout; enable dmr; mode idle");
+    assert!(feed.air().in_call, "a real call stays on air");
+    // The next hold-off's release ends a raced call again.
+    call(&feed, "end");
+    hold.set(true, true);
+    call(&feed, "start");
+    hold.set(false, false);
+    assert!(!feed.air().in_call, "ended at the next release");
+}
+
+/// The raced case (#485) against the fake MMDVM-Host and the default
+/// pacing, then `after` (seconds, MMDVM-Host's message) until `until` s.
+/// What the host saw, and the log from the release on.
+///
+/// The first ID goes at 60 s, an over from 100.5 to 598.5 s makes the
+/// channel busy, so the limit is 660 s and calls are held off once it ends.
+/// At 600.5 s an RF over's start reaches the feed that MMDVM-Host published
+/// just before the `disable` got to it: with DMR disabled it publishes no
+/// end. The timer takes it as on air, so the ID goes at the cut, 656 s,
+/// and calls are let in once it is whole.
+async fn play_raced(after: &[(f64, serde_json::Value)], until: f64) -> (Host, Vec<String>) {
+    let log = Logged::default();
+    let _logging = log.capture();
+    let feed = Arc::new(Feed::default());
+    feed.set_connected(true);
+    let t0 = Instant::now();
+    let host = Arc::new(FakeHost {
+        feed: Arc::clone(&feed),
+        t0,
+        host: Mutex::default(),
+    });
+    let (_tx, rx) = watch::channel(two_modes());
+    let timer = tokio::spawn(run(
+        Arc::clone(&feed),
+        Arc::clone(&host),
+        rx,
+        Pacing::default(),
+        Store::default(),
+    ));
+    let at = |t: f64| tokio::time::sleep_until(t0 + Duration::from_secs_f64(t));
+    let over = serde_json::json!({"action": "start", "source": "rf", "slot": 1,
+        "src_id": 3_100_001, "dst_id": 91, "group": "yes"});
+    at(100.5).await;
+    host.play(&serde_json::json!({"MMDVM": {"mode": "DMR"}}));
+    host.play(&serde_json::json!({ "DMR": over }));
+    at(598.5).await;
+    host.play(&serde_json::json!({"DMR": {"action": "end", "slot": 1}}));
+    at(600.5).await;
+    {
+        let h = host.host.lock().expect("not poisoned");
+        assert_eq!((h.holds.len(), h.cws.len()), (2, 1), "held off: {h:?}");
+    }
+    // Past the fake host, which would drop a start while held off.
+    call(&feed, "start");
+    at(670.5).await;
+    {
+        let h = host.host.lock().expect("not poisoned");
+        let id = h.ids.last().expect("an ID").0;
+        assert!(h.ids.len() == 2 && (656.0..=660.0).contains(&id), "{h:?}");
+        assert!(h.lets_in.last().is_some_and(|&t| t > id), "let in: {h:?}");
+    }
+    log.take();
+    for (t, payload) in after {
+        at(*t).await;
+        host.play(payload);
+    }
+    at(until).await;
+    timer.abort();
+    let mut h = std::mem::take(&mut *host.host.lock().expect("not poisoned"));
+    h.listed_on_air = feed.air().in_call;
+    (h, log.take())
+}
+
+/// The log has an info line with `text`.
+fn logged(log: &[String], text: &str) -> bool {
+    log.iter().any(|l| l.contains(text))
+}
+
+#[tokio::test(start_paused = true)]
+async fn after_a_raced_call_the_next_id_goes_in_a_gap_with_no_call_cut() {
+    // Network overs of 60 s from 700.5 s, MMDVM-Host idle 10 s after each
+    // and 5 s more to the next. The ID at 656 s makes the limit 1256 s. The
+    // over on air at 1196 s (the lead window's start) ends at 1210.5 s.
+    // They are on timeslot 1 and the raced call on 2: a start on the raced
+    // call's own slot would end it in the feed, release or not.
+    let mut traffic = Vec::new();
+    for i in 0..8 {
+        let t = 700.5 + 75.0 * f64::from(i);
+        let start = serde_json::json!({"action": "start", "source": "network", "slot": 1,
+            "src_id": 3_100_002 + i, "dst_id": 91, "group": "yes"});
+        traffic.push((t, serde_json::json!({"MMDVM": {"mode": "DMR"}})));
+        traffic.push((t, serde_json::json!({ "DMR": start })));
+        let end = serde_json::json!({"DMR": {"action": "end", "slot": 1}});
+        traffic.push((t + 60.0, end));
+        traffic.push((t + 70.0, serde_json::json!({"MMDVM": {"mode": "idle"}})));
+    }
+    let (h, log) = play_raced(&traffic, 1300.0).await;
+    // The release ended the raced call, so the timer saw the channel free
+    // between the overs: calls are held off when the over ends, and the ID
+    // goes in the gap after it. With the raced call left on air (no call
+    // follows on its slot, so until `STUCK_CALL`, 15 min, past the limit)
+    // the timer sees no gap, and at 1252 s it disables the modes over the
+    // next over and sends the ID there as a cut.
+    assert_ids_by_the_limit(&h, 3, 0);
+    let id = h.ids.last().expect("an ID").0;
+    assert!(h.ids.len() == 3 && (1220.0..=1222.0).contains(&id), "{h:?}");
+    assert!(
+        h.holds.iter().all(|&t| t < 1250.0),
+        "no hold at the cut: {h:?}"
+    );
+    assert_eq!(h.cut, 0, "no `disable` over a call: {h:?}");
+    assert!(logged(&log, "sending N0CALL in this gap"), "{log:?}");
+    assert!(!logged(&log, "cutting it to send"), "{log:?}");
+    assert!(!h.listed_on_air, "{h:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn after_a_raced_call_a_quiet_channel_gets_the_next_id_from_the_timer() {
+    let (h, log) = play_raced(&[], 1300.0).await;
+    // Intended: the timer sends the next ID itself, at the start of the
+    // lead window (1196 s, 9 min after the last), with nothing cut. The
+    // raced over was a station on air after that ID began, and the release
+    // is where the timer sees it end. So the channel counts as busy since
+    // the ID, as after any call, and the timer keeps the limit rather than
+    // leave this ID to MMDVM-Host: an ID a minute early costs nothing, a
+    // missed one breaks the 10 min rule. With the raced call left on air
+    // the timer waits for it to end and sends none until `STUCK_CALL`
+    // (1500 s here).
+    assert_ids_by_the_limit(&h, 3, 0);
+    let id = h.ids.last().expect("an ID").0;
+    assert!(h.ids.len() == 3 && (1196.0..=1197.0).contains(&id), "{h:?}");
+    assert_eq!((h.cut, h.refused), (0, 0), "{h:?}");
+    assert!(logged(&log, "sending N0CALL in this gap"), "{log:?}");
+    assert!(!logged(&log, "cutting it to send"), "{log:?}");
+    assert!(!h.listed_on_air, "{h:?}");
+}
+
 // --- The remote command over MQTT ----------------------------------------
 
 #[tokio::test]

@@ -100,6 +100,23 @@ embedded broker and a serial modem.
    by 2 min after `timer on`, `network calls are let in again` follows it,
    calls are heard again, and `/data/cw-id-last` exists and holds that
    ID's time.
+10. A call that raced the hold-off (#485, PR #747). It can't be made on
+    demand, as the start must leave MMDVM-Host just before `disable <mode>`
+    reaches it, so look for it in the logs of steps 5 and 6, and try for
+    it: with the channel busy as in step 5, key a test radio up as the
+    `new network calls are dropped` line appears (about 9 min after a
+    complete ID, as the over on air then ends). A raced call shows as a
+    call start in MMDVM-Host's log up to a second before its `Valid remote
+    command of "disable dmr" received`, and as a call on air on the
+    dashboard during the hold-off. Note for it: the ID's time on RFWatch
+    and whether a `cutting it to send` line came with it (the timer takes
+    the raced call as on air, so this ID waits for the limit), the `let in
+    again` line, when the dashboard stops showing the call as on air, and
+    for the **next** ID its hold-off line, its `cw_id: no CW ID for 10
+    min; sending ... in this gap between calls` line or its `cutting it`
+    line, and its time on RFWatch. Do it once with the traffic going on
+    after the release on the other timeslot or in another mode than the
+    raced call, and once with the channel quiet after it.
 
 Not covered: **duplex DMR**. Both test beds are simplex hotspots, so
 whether a duplex board keeps its carrier up while calls are held off, and
@@ -146,6 +163,14 @@ duplex hotspot board or a repeater) and its own go.
 - Step 6: the ID keys up by the limit, and `let in again` comes within 10
   s of the cut (the ID's length, 2 s and a tick, plus the cut lead), not
   minutes later.
+- Step 10: the raced call's ID keys up by the limit. The dashboard stops
+  showing the raced call as on air at the `let in again` line, not up to
+  15 min later. The next complete ID keys up within 600 s of it: with
+  traffic, in a gap between calls from 9 min after it, with a `sending ...
+  in this gap` line and no `cutting it` line unless a call really is on
+  air 4 s before the limit; on a quiet channel, at 9 min after it (the
+  timer's own, with a hold-off of a few seconds). No call is listed as
+  lost at a release unless it started during that hold-off.
 - After step 7, calls are heard again within a few seconds of FerroSpot's
   start, both times: no hold-off is left on.
 
