@@ -622,6 +622,8 @@
   "@links.browse.noFavourites": { "description": "Browse view, Favourites with none starred: how to add one. All is links.browse.viewAll." },
   "links.browse.noRecent": "Nothing linked yet. What the hotspot links to shows here.",
   "@links.browse.noRecent": { "description": "Browse view, Recent with nothing remembered: what will show there." },
+  "links.browse.clearFilters": "Clear filters",
+  "@links.browse.clearFilters": { "description": "Browse view, when the type and country filters leave nothing: button that puts both back to every type and every country. Same wording as logs.clearFilters." },
   "links.browse.recentTag": "Recent",
   "@links.browse.recentTag": { "description": "Browse view: small tag on a row the hotspot linked to lately." },
   "links.browse.star": "Favourite {name}",

@@ -29,7 +29,7 @@ const LABELS: BrowseLabels = {
   search: 'Search targets',
   placeholder: 'Name',
   list: 'Targets',
-  count: (n) => `${n} targets`,
+  count: (shown, total) => (shown === total ? `${total} targets` : `${shown} of ${total} targets`),
   empty: 'Nothing matches.',
   groups: [
     { id: 'ysf', label: 'YSF reflectors' },
@@ -85,12 +85,24 @@ describe('TargetBrowser', () => {
     fireEvent.change(screen.getByLabelText('Country or region'), { target: { value: 'DE' } })
     expect(names()).toEqual(['DE-Bayern', 'DE-Germany'])
     expect(screen.getByRole('button', { name: 'Filters (1)' })).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('2 targets')
+    expect(screen.getByRole('status')).toHaveTextContent('2 of 5 targets')
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'bav' } })
     expect(names()).toEqual(['DE-Bayern'])
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'kansas' } })
     expect(screen.queryByRole('grid')).toBeNull()
     expect(screen.getByRole('status')).toHaveTextContent('Nothing matches.')
+    // The country filter is on: Clear filters takes it off and keeps the search.
+    screen.getByRole('button', { name: 'Clear filters' }).focus()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(names()).toEqual(['US-KCWide'])
+    expect(screen.getByRole('searchbox')).toHaveFocus()
+    expect(screen.getByRole('searchbox')).toHaveValue('kansas')
+    expect(screen.getByLabelText('Country or region')).toHaveValue('')
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull()
+    // Nothing to clear when only the search leaves nothing.
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'zzz' } })
+    expect(screen.getByRole('status')).toHaveTextContent('Nothing matches.')
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull()
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } })
     fireEvent.change(screen.getByLabelText('Country or region'), { target: { value: 'other' } })
     expect(names()).toEqual(['FCS00290', 'XX-World'])
@@ -101,11 +113,36 @@ describe('TargetBrowser', () => {
     expect(screen.getByRole('button', { name: 'Filters (2)' })).toHaveAttribute('aria-expanded', 'false')
   })
 
-  it('offers only the types the list has (no YSFHosts.json yet: FCS rooms only)', () => {
-    ui({ targets: LIST.filter((x) => x.group === 'fcs') })
-    fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+  it('offers only the types the list has', () => {
+    const more = { ...LABELS, groups: [...LABELS.groups, { id: 'xlx', label: 'XLX' }] }
+    ui({ labels: more })
     const type = screen.getByLabelText('Type')
-    expect(within(type).getAllByRole('option').map((o) => o.textContent)).toEqual(['All types', 'FCS rooms'])
+    expect(within(type).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'All types',
+      'YSF reflectors',
+      'FCS rooms',
+    ])
+  })
+
+  it('draws no filter with a single choice, and drops what it had chosen', () => {
+    // No YSFHosts.json yet: FCS rooms only, from no country.
+    const fcs = LIST.filter((x) => x.group === 'fcs')
+    const { names } = ui({ targets: fcs })
+    expect(screen.queryByLabelText('Type')).toBeNull()
+    expect(screen.queryByLabelText('Country or region')).toBeNull()
+    expect(screen.getByLabelText('Sort by')).toBeInTheDocument()
+    expect(names()).toEqual(['FCS00290'])
+  })
+
+  it('stops filtering by a choice the list no longer offers', () => {
+    const onPick = vi.fn()
+    const r = render(<TargetBrowser mode="ysf" targets={LIST} labels={LABELS} onPick={onPick} />)
+    fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'ysf' } })
+    fireEvent.change(screen.getByLabelText('Country or region'), { target: { value: 'DE' } })
+    expect(screen.getByRole('button', { name: 'Filters (2)' })).toBeInTheDocument()
+    r.rerender(<TargetBrowser mode="ysf" targets={LIST.slice(4)} labels={LABELS} onPick={onPick} />)
+    expect(screen.getByRole('status')).toHaveTextContent('1 targets')
+    expect(screen.getByRole('button', { name: 'Filters' })).toBeInTheDocument()
   })
 
   it('sorts by ID and by recent use', () => {

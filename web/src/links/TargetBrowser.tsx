@@ -31,11 +31,14 @@ export interface BrowseLabels {
   placeholder: string
   /** The grid's accessible name. */
   list: string
-  /** The status line: how many targets the filters leave. */
-  count: (n: number) => string
+  /** The status line: how many of the mode's targets the search and
+   * filters leave (`shown` of `total`; equal when nothing narrows it). */
+  count: (shown: number, total: number) => string
   /** Nothing matches the search and filters. */
   empty: string
-  /** The type filter's choices, one per group. */
+  /** The type filter's choices, one per group. A filter with one choice
+   * isn't drawn (#603 UI criteria line 6): no type filter for a mode with
+   * one group, no country filter for a list from one country. */
   groups: readonly { id: string; label: string }[]
   /** The tag on the current target's row ("Linked now"). */
   current: string
@@ -74,15 +77,28 @@ export default function TargetBrowser(props: TargetBrowserProps) {
   const id = useId()
   const locale = useLocale()
   const { favourites, recent, toggleFavourite } = useTargetMarks(mode)
-  const [criteria, setCriteria] = useState<Criteria>(NO_CRITERIA)
+  const [chosen, setCriteria] = useState<Criteria>(NO_CRITERIA)
   const set = (patch: Partial<Criteria>) => setCriteria((c) => ({ ...c, ...patch }))
-  const on = filtersOn(criteria)
   const [more, setMore] = useState(false)
   const search = useRef<HTMLInputElement>(null)
   const favChip = useRef<HTMLButtonElement>(null)
 
   // Sorted once per sort (and recent list for *Recently used*); each
   // keystroke only filters.
+  const regions = useMemo(() => regionOptions(targets, locale), [targets, locale])
+  // Only the types the list has: a hotspot without YSFHosts.json yet lists
+  // FCS rooms only, and a YSF choice would empty the list.
+  const groups = useMemo(
+    () => labels.groups.filter((g) => targets.some((x) => x.group === g.id)),
+    [labels.groups, targets],
+  )
+  // A filter that isn't drawn filters nothing (the list changed under it).
+  const byType = groups.length > 1
+  const byRegion = regions.length > 1
+  const group = byType ? chosen.group : ''
+  const region = byRegion ? chosen.region : ''
+  const criteria = useMemo(() => ({ ...chosen, group, region }), [chosen, group, region])
+  const on = filtersOn(criteria)
   const sortRecent = criteria.sort === 'recent' ? recent : undefined
   const sorted = useMemo(
     () => sortTargets(targets, criteria.sort, sortRecent ?? [], locale),
@@ -93,13 +109,6 @@ export default function TargetBrowser(props: TargetBrowserProps) {
   const rows = useMemo(
     () => browseRows(sorted, criteria, { current, favourites: favSet, recent: recentSet }, locale),
     [sorted, criteria, current, favSet, recentSet, locale],
-  )
-  const regions = useMemo(() => regionOptions(targets, locale), [targets, locale])
-  // Only the types the list has: a hotspot without YSFHosts.json yet lists
-  // FCS rooms only, and a YSF choice would empty the list.
-  const groups = useMemo(
-    () => labels.groups.filter((g) => targets.some((x) => x.group === g.id)),
-    [labels.groups, targets],
   )
 
   useEffect(() => {
@@ -154,28 +163,32 @@ export default function TargetBrowser(props: TargetBrowserProps) {
           <Icon name={more ? 'up' : 'down'} />
         </button>
         <div id={`${id}-more`} className="browse-more" data-open={more || undefined}>
-          <div className="field">
-            <label htmlFor={`${id}-type`}>{t('links.browse.type')}</label>
-            <select id={`${id}-type`} value={criteria.group} onChange={(e) => set({ group: e.target.value })}>
-              <option value="">{t('links.browse.allTypes')}</option>
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="field">
-            <label htmlFor={`${id}-region`}>{t('links.browse.region')}</label>
-            <select id={`${id}-region`} value={criteria.region} onChange={(e) => set({ region: e.target.value })}>
-              <option value="">{t('links.browse.allRegions')}</option>
-              {regions.map((r) => (
-                <option key={r.code} value={r.code}>
-                  {r.code === OTHER_REGION ? t('links.browse.otherRegion') : r.label}
-                </option>
-              ))}
-            </select>
-          </div>
+          {byType && (
+            <div className="field">
+              <label htmlFor={`${id}-type`}>{t('links.browse.type')}</label>
+              <select id={`${id}-type`} value={group} onChange={(e) => set({ group: e.target.value })}>
+                <option value="">{t('links.browse.allTypes')}</option>
+                {groups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          {byRegion && (
+            <div className="field">
+              <label htmlFor={`${id}-region`}>{t('links.browse.region')}</label>
+              <select id={`${id}-region`} value={region} onChange={(e) => set({ region: e.target.value })}>
+                <option value="">{t('links.browse.allRegions')}</option>
+                {regions.map((r) => (
+                  <option key={r.code} value={r.code}>
+                    {r.code === OTHER_REGION ? t('links.browse.otherRegion') : r.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="field">
             <label htmlFor={`${id}-sort`}>{t('links.browse.sort')}</label>
             <select id={`${id}-sort`} value={criteria.sort} onChange={(e) => set({ sort: e.target.value as SortBy })}>
@@ -203,9 +216,24 @@ export default function TargetBrowser(props: TargetBrowserProps) {
           ))}
         </div>
       </div>
-      <p className="detail browse-count" role="status" data-testid="browse-count">
-        {rows.length === 0 ? empty : labels.count(rows.length)}
-      </p>
+      <div className="browse-status">
+        <p className="detail browse-count" role="status" data-testid="browse-count">
+          {rows.length === 0 ? empty : labels.count(rows.length, targets.length)}
+        </p>
+        {rows.length === 0 && (group !== '' || region !== '') && (
+          <button
+            type="button"
+            className="button"
+            onClick={() => {
+              // The button goes with the filters: focus waits in the search.
+              search.current?.focus()
+              set({ group: '', region: '' })
+            }}
+          >
+            {t('links.browse.clearFilters')}
+          </button>
+        )}
+      </div>
       <BrowseGrid
         rows={rows}
         label={labels.list}

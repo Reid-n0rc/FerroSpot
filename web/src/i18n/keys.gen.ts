@@ -322,6 +322,7 @@ export interface Messages {
   'links.browse.allRegions': Record<never, never>
   'links.browse.allTypes': Record<never, never>
   'links.browse.bar': Record<never, never>
+  'links.browse.clearFilters': Record<never, never>
   'links.browse.filters': { count: number }
   'links.browse.noFavourites': Record<never, never>
   'links.browse.noRecent': Record<never, never>
