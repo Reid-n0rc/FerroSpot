@@ -244,7 +244,10 @@ function restartsFor(path: string): string[] {
 const ORDER = ['mosquitto', 'mmdvm-host', 'dmrgateway', 'ysfgateway', 'mmdvm-display', 'm17-gateway']
 
 /** Whether `doc` runs m17-gateway (`m17::enabled`): M17 on, on an SX1255.
- * A config that doesn't has no list for it, so nothing of M17's restarts. */
+ * A config that doesn't has no list for it, so nothing of M17's restarts.
+ * The demo is a stand-in, not the rule: it restarts m17-gateway for any change
+ * to `hostfiles.own.m17`, even one of notes or spacing only, which the
+ * hotspot writes as the same file and so restarts nothing (docs/ux.md). */
 const runsM17 = (doc: Doc): boolean => isTable(doc.m17) && doc.m17.enabled === true && isTable(doc.modem) && doc.modem.kind === 'sx1255'
 
 /** The modes a restart of these services interrupts (`apply/idle.rs`). */

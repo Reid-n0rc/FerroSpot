@@ -499,6 +499,18 @@ fn your_own_m17_reflectors_are_rendered_and_restart_only_m17_gateway() {
     assert_eq!(r.changed, ["M17Hosts-own.txt"]);
     assert_eq!(*svc.restarted.lock().unwrap(), ["m17-gateway"]);
 
+    // Only a note and spacing change: the file is written from the parsed
+    // entries, so it stays the same and nothing restarts (docs/ux.md).
+    let notes = with(
+        "\"# my reflectors\", \"M17-SEC  44.6.128.98   17000\", \"M17-ABC m17.example.org 17001\"",
+    );
+    let none: [&str; 0] = [];
+    assert_eq!(preview::preview(&notes, &t.paths).unwrap().restarts, none);
+    let svc = Recorder::default();
+    let r = apply(&notes, &t.paths, &svc).unwrap();
+    assert!(r.changed.is_empty(), "{:?}", r.changed);
+    assert!(svc.restarted.lock().unwrap().is_empty());
+
     // A bad line is refused with its number, and nothing is written.
     match apply(
         &with("\"# ok\", \"M17-SEC 44.6.128.98\""),
