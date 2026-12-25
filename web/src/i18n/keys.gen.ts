@@ -571,6 +571,7 @@ export interface Messages {
   'settings.account.control': Record<never, never>
   'settings.account.current': Record<never, never>
   'settings.account.currentEmpty': Record<never, never>
+  'settings.account.failed': { reason: string | number }
   'settings.account.new': Record<never, never>
   'settings.account.newTip': Record<never, never>
   'settings.account.passwordTitle': Record<never, never>

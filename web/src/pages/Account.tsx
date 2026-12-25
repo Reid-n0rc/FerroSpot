@@ -9,6 +9,7 @@ import { changePassword, ruleBreak, type RuleBreak } from '../auth/password.ts'
 import { t } from '../i18n/index.ts'
 import { tRich } from '../i18n/rich.tsx'
 import { useClock } from '../prefs/display.ts'
+import ProblemText from '../ProblemText.tsx'
 import { describedBy, useSettingTip } from '../settingTip.tsx'
 import ToneIcon from '../ToneIcon.tsx'
 import './account.css'
@@ -115,11 +116,17 @@ export default function Account() {
       inputs[first].current?.focus()
       return
     }
+    // The button is disabled while the request runs, which drops its focus:
+    // the answers below give it back (or move it to the field to fix).
+    const fromButton = document.activeElement === button.current
     setBusy(true)
     setProblem(undefined)
     setDone(false)
     const r = await changePassword(values.current, values.next)
     setBusy(false)
+    const refocus = () => {
+      if (fromButton) focusNext.current = button
+    }
     switch (r.kind) {
       case 'changed':
         setValues({ current: '', next: '', again: '' })
@@ -135,6 +142,7 @@ export default function Account() {
         return
       case 'rule':
         setServer({ field: 'next', text: r.text })
+        focusNext.current = inputs.next
         return
       case 'limited':
         setUntil(r.until)
@@ -142,14 +150,11 @@ export default function Account() {
         return
       case 'busy':
         setProblem(t('settings.account.busy'))
+        refocus()
         return
       case 'failed':
-        setProblem(
-          <>
-            {t('auth.unreachable.title')}
-            {r.text && <> {r.text}</>}
-          </>,
-        )
+        setProblem(r.text ? tRich('settings.account.failed', { reason: <ProblemText text={r.text} /> }) : t('auth.unreachable.title'))
+        refocus()
         return
       case 'ended':
         // The app shows the sign-in card.

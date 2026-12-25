@@ -500,15 +500,20 @@ gone: the large mark replaces it.
   with `wrong_password`, not a `401`, so the page stays signed in) empties
   that field and focuses it: *That isn't your current password. Check it,
   then try again.* A refused rule shows the server's words at New
-  password. Form-level alerts: *Too many wrong passwords. Try again at
-  14:05:00.* (`Retry-After` as a clock time; the button stays disabled
-  until then), *The hotspot is busy. Try again in a few seconds.*, and
-  *Can't reach the hotspot* plus the server's words for anything else. The
+  password and focuses it. Form-level alerts: *Too many wrong passwords.
+  Try again at 14:05:00.* (`Retry-After` as a clock time; the button stays
+  disabled until then), *The hotspot is busy. Try again in a few
+  seconds.*, and for anything else one message: *Can't reach the hotspot.*
+  then the server's words, with *System → Logs* as a link (*Can't reach
+  the hotspot* alone when nothing answered). After those last two, focus
+  goes back to the button if it was used. The
   button reads *Changing…* while it runs; on success, in the ok tone:
   *Password changed. Every other browser and device was signed out; this
   one stays signed in.*, the fields are emptied, focus stays on the
   button, and the new session's CSRF token is read at once, so a second
-  change works without a reload. A real `401` gives way to the sign-in
+  change works without a reload (if that read gets no answer, the next
+  change reads it first). Another tab of the same browser takes the new
+  token when its live stream closes and it checks the session again. A real `401` gives way to the sign-in
   card. The demo checks the new password's rules and takes it, changing
   nothing. Screenshots: `settings-account-*`.
 - **Settings → GPS** (`/settings/gps`, a page of the settings editor,

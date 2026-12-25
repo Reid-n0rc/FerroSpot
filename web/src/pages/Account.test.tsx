@@ -162,6 +162,8 @@ describe('Settings → Account', () => {
     fill('the old password', 'a long new password')
     await submit()
     expect(errorOf(field('New password'))).toBe('The password must not contain control characters.')
+    // Sent with the button: focus goes to the field to fix.
+    expect(field('New password')).toHaveFocus()
   })
 
   it('holds the button until the clock time the hotspot gives, then lets it go (16)', async () => {
@@ -192,7 +194,18 @@ describe('Settings → Account', () => {
     expect(alert()).toBe("Can't reach the hotspot")
     answer = () => reply({ error: 'Cannot save the new password; see the server log.' }, 500)
     await submit()
-    expect(alert()).toMatch(/^Can't reach the hotspot \S/)
+    expect(alert()).toBe("Can't reach the hotspot. Cannot save the new password; see the server log.")
+    answer = () => new Response('oops', { status: 500 })
+    await submit()
+    expect(alert()).toBe("Can't reach the hotspot. The hotspot ran into a problem answering. Open System → Logs to see why, then try again.")
+    expect(screen.getByRole('link', { name: 'System → Logs' })).toHaveAttribute('href', '/system/logs')
+    // The CSRF check's 403 (the server's words) has no wrong_password flag:
+    // not a wrong password, worded as any refused request.
+    answer = () => reply({ error: 'Missing or wrong CSRF token.' }, 403)
+    await submit()
+    expect(alert()).toBe("Can't reach the hotspot. This needs another account. Sign in with one that may see it.")
+    expect(errorOf(field('Current password'))).toBeUndefined()
+    expect(field('Current password')).toHaveValue('the old password')
     expect(field('New password')).toHaveValue('a long new password')
   })
 

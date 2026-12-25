@@ -119,7 +119,13 @@ export async function recheckSession(now = Date.now()): Promise<void> {
     const res = await fetch(withBase(SESSION_URL), { headers: { Accept: 'application/json' } })
     if (!res.ok) return
     const next = stateFrom(await readJson(res))
-    if (!next || next.status === was) return
+    if (!next) return
+    if (next.status === was) {
+      // Still signed in, on a new session: the password was changed in
+      // another tab of this browser (#701), so take that session's token.
+      if (next.status === 'signed-in' && next.csrf !== csrfToken()) store.set(next)
+      return
+    }
     // A viewer who signed in in another tab.
     if (next.status === 'signed-in') store.set(next)
     else sessionEnded(next.status === 'setup')
@@ -128,17 +134,30 @@ export async function recheckSession(now = Date.now()): Promise<void> {
   }
 }
 
+/** A [`refreshSession`] got no usable answer: the stored token may be the
+ * old session's. */
+let tokenStale = false
+
 /** The server gave this browser a new session (a password change, #701):
  * read its CSRF token, so the next change works without a reload. */
 export async function refreshSession(): Promise<void> {
   try {
     const res = await fetch(withBase(SESSION_URL), { headers: { Accept: 'application/json' } })
     const next = res.ok ? stateFrom(await readJson(res)) : undefined
+    tokenStale = !next
     if (next?.status === 'signed-in') store.set(next)
     else if (next) sessionEnded(next.status === 'setup')
   } catch {
-    // Unreachable: the next change says so.
+    // Unreachable: the next change asks again first (freshCsrfToken).
+    tokenStale = true
   }
+}
+
+/** The CSRF token for the next change, read again first when the last
+ * [`refreshSession`] got no answer. */
+export async function freshCsrfToken(): Promise<string | undefined> {
+  if (tokenStale) await refreshSession()
+  return csrfToken()
 }
 
 /** The server answered 401: the session is gone (expired, signed out in
@@ -248,5 +267,6 @@ export function nextPath(search: string): string {
 /** Tests only: start over. */
 export function resetAuth(state: AuthState = { status: 'checking' }): void {
   lastRecheck = 0
+  tokenStale = false
   store.set(state)
 }

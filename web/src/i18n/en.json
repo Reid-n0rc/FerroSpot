@@ -1003,6 +1003,8 @@
   "@settings.account.tooMany": { "description": "Form error after too many wrong passwords. time is a clock time in the user's format." },
   "settings.account.busy": "The hotspot is busy. Try again in a few seconds.",
   "@settings.account.busy": { "description": "Form error when the hotspot is busy checking other passwords." },
+  "settings.account.failed": "Can't reach the hotspot. {reason}",
+  "@settings.account.failed": { "description": "Form error for any other failed change. The first sentence is the same as auth.unreachable.title; reason is the hotspot's own answer as a full sentence or two (it may name System → Logs, shown as a link)." },
   "settings.account.submit": "Change password",
   "@settings.account.submit": { "description": "The button that changes the password." },
   "settings.account.changing": "Changing…",

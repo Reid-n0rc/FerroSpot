@@ -42,10 +42,21 @@ test('changes the password and back, ending the other sessions, still signed in'
   await expect(next).toHaveAccessibleDescription('The password must be at least 12 characters long.')
   await expect(again).toHaveAccessibleDescription('The two passwords are not the same.')
 
-  // A wrong current password: the field is emptied and focused, still signed in.
+  // A busy hotspot (answered by the test): the disabled button lost focus
+  // while the request ran, and gets it back with the alert.
+  await page.route('**/api/v1/auth/password', (route) =>
+    route.fulfill({ status: 503, contentType: 'application/json', headers: { 'Retry-After': '2' }, body: '{"error":"busy"}' }),
+  )
   await current.fill('not the password at all')
   await next.fill(TEMP)
   await again.fill(TEMP)
+  await button.focus()
+  await page.keyboard.press('Space')
+  await expect(page.getByRole('alert').filter({ hasText: 'The hotspot is busy.' })).toBeVisible()
+  await expect(button).toBeFocused()
+  await page.unroute('**/api/v1/auth/password')
+
+  // A wrong current password: the field is emptied and focused, still signed in.
   await button.click()
   await expect(current).toHaveAccessibleDescription("That isn't your current password. Check it, then try again.")
   await expect(current).toHaveValue('')
@@ -60,6 +71,9 @@ test('changes the password and back, ending the other sessions, still signed in'
   )
   await expect(button).toBeFocused()
   await expect(current).toHaveValue('')
+  // Stored now too, so a failure before the change back leaves a live
+  // session for the tests that follow (the password is TEMP then).
+  await keepSession(page, URL)
 
   // The other browser's session ended (its live stream may already have
   // said so): it is back on the sign-in card.

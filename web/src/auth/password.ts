@@ -5,7 +5,7 @@ import { reopenStream } from '../connection.ts'
 import { reportContact } from '../contact.ts'
 import { withBase } from '../base.ts'
 import { requestFailed, serverReason } from '../httpError.ts'
-import { CSRF_HEADER, csrfToken, MIN_PASSWORD_CHARS, refreshSession, sessionEnded } from './session.ts'
+import { CSRF_HEADER, freshCsrfToken, MIN_PASSWORD_CHARS, refreshSession, sessionEnded } from './session.ts'
 
 export const PASSWORD_PATH = '/api/v1/auth/password'
 
@@ -49,7 +49,7 @@ async function readReply(res: Response): Promise<unknown> {
  * has ended, and this browser has a new one with its CSRF token. */
 export async function changePassword(current: string, next: string, now = Date.now): Promise<ChangeResult> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' }
-  const csrf = csrfToken()
+  const csrf = await freshCsrfToken()
   if (csrf) headers[CSRF_HEADER] = csrf
   let res: Response
   try {

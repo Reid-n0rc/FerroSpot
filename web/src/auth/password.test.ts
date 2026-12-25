@@ -95,6 +95,24 @@ describe('refreshSession', () => {
     await refreshSession()
     expect(authState()).toEqual(signedIn)
   })
+
+  it('asks again before the next change when the read after a change got no answer', async () => {
+    let session: () => Promise<Response> = async () => Promise.reject(new TypeError('offline'))
+    fetchMock.mockImplementation(async (path: string) => (path === '/api/v1/auth/session' ? session() : answer()))
+    answer = () => new Response(null, { status: 204 })
+    expect(await changePassword('old password 1', 'new password 2')).toEqual({ kind: 'changed' })
+    expect(csrfToken()).toBe('old')
+    session = async () => reply({ authenticated: true, user: { username: 'admin', role: 'admin' }, csrf_token: 'new' }, 200)
+    await changePassword('new password 2', 'new password 3')
+    const posts = fetchMock.mock.calls.filter(([p]) => p === '/api/v1/auth/password') as [string, RequestInit][]
+    expect(posts.map(([, init]) => (init.headers as Record<string, string>)['X-CSRF-Token'])).toEqual(['old', 'new'])
+    // Read once, then not again before each change.
+    const reads = () => fetchMock.mock.calls.filter(([p]) => p === '/api/v1/auth/session').length
+    const before = reads()
+    answer = () => reply({ error: 'The hotspot is busy.' }, 503)
+    await changePassword('a', 'b')
+    expect(reads()).toBe(before)
+  })
 })
 
 describe('the demo’s answer', () => {
