@@ -641,6 +641,13 @@ export interface Messages {
   'settings.https.problem.settingsInvalidNext': Record<never, never>
   'settings.https.problem.tlsConfig': Record<never, never>
   'settings.https.problem.tlsConfigNext': Record<never, never>
+  'settings.leave.body': { count: number; pages: string | number }
+  'settings.leave.discard': Record<never, never>
+  'settings.leave.keep': Record<never, never>
+  'settings.leave.stay': Record<never, never>
+  'settings.leave.title': Record<never, never>
+  'settings.list.changed': { count: number }
+  'settings.list.changedSep': Record<never, never>
   'settings.list.empty': Record<never, never>
   'settings.list.remove': { name: string | number }
   'settings.list.unnamed': { n: string | number }
@@ -782,6 +789,7 @@ export interface Messages {
   'settings.radio.modemTitle': Record<never, never>
   'settings.radio.port': Record<never, never>
   'settings.radio.portHelp': Record<never, never>
+  'settings.radio.portTip': Record<never, never>
   'settings.radio.region': Record<never, never>
   'settings.radio.rxOffset': Record<never, never>
   'settings.radio.speed': Record<never, never>
@@ -1051,6 +1059,9 @@ export interface Messages {
   'system.resources.ofBudget': { used: string | number; budget: string | number }
   'system.resources.title': Record<never, never>
   'system.resources.uptime': Record<never, never>
+  'system.restart.noAir': Record<never, never>
+  'system.restart.offAir': { count: number; modes: string | number }
+  'system.restart.offNetwork': { count: number; modes: string | number }
   'system.services.lastExit': { how: string | number }
   'system.services.log': { name: string | number }
   'system.services.restarts': { n: number }
