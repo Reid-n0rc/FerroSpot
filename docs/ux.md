@@ -894,14 +894,13 @@ card's content grows.
   card has its old height again. The Activity list shows the target and
   source columns by the card's own width (38rem of list), not the window's.
 - **What is stored.** The layout is version 2: `{ version: 2, items: [{ id,
-  x, y, w, h }], hidden, order }` in this browser. `order` is the cards as
-  they read, which with `hidden` is what the hotspot's layout store keeps
-  today, so **the cells stay in the browser that set them**: another browser
-  of the same account lays the cards out in that order, each at its default
-  size in the first free spot. (Storing the cells on the hotspot is a later
-  part of #426.) An older `{ order, hidden }` layout is laid out the same
-  way, with no step for the user (NFR-12); nothing stored is the station
-  default above.
+  x, y, w, h }], hidden }`, kept in this browser and, for an account, on the
+  hotspot (layout document version 2, [architecture](architecture.md)), so
+  **the cells follow the account** to every browser, like the rest of the
+  layout. An older `{ order, hidden }` layout, in this browser or on the
+  hotspot, is laid out in that order, each card at its default size in the
+  first free spot, with no step for the user (NFR-12); it goes back as
+  version 2 at the next change. Nothing stored is the station default above.
 - **Editing without dragging** (either grid; `dashboard/GridEdit.tsx`,
   `dashboard/grid/edit.ts`). Each card's edit bar holds, in Tab order, a
   **move handle** (*Move Activity*), *Fit Activity to content*, *Position
@@ -974,12 +973,13 @@ card's content grows.
   columns, with the limits scaled to them), and the toolbar says *You're
   editing the layout for narrow windows. Wider windows keep their own.*
   From the first change it is kept apart
-  (`ferrospot.dashboard.layout.desktopNarrow`, in this browser only for
-  now): editing either grid never changes the other, Hide and Show there
-  hide and show only there, and *Reset layout* there goes back to the wide
-  layout scaled, leaving the wide one as it is. A desktop layout that
-  arrives from the hotspot and differs from this browser's (another account,
-  or the default after a sign-out) takes the narrow one with it.
+  (`ferrospot.dashboard.layout.desktopNarrow`, and `desktop_narrow` in the
+  account's layout on the hotspot, so it follows the account too): editing
+  either grid never changes the other, Hide and Show there hide and show
+  only there, and *Reset layout* there goes back to the wide layout scaled,
+  leaving the wide one as it is. A layout that arrives from the hotspot
+  brings its own narrow layout, or none (another account, or the default
+  after a sign-out).
 - **Every card hidden:** the page says *All cards are hidden. Choose Edit
   layout to show them again.* above *Edit layout*. In edit mode the guides
   show on an empty grid, with the *Show* chips; a card shown goes to the

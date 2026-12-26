@@ -100,7 +100,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       // paint is already folded and the hotspot's copy agrees.
       const collapsed = ['now', 'activity', 'radio', 'modes', 'networks', 'services', 'health']
       const res = await page.request.put(`${TARGETS.sim}/api/v1/me/layout`, {
-        data: { version: 1, folded: { collapsed } },
+        data: { version: 2, folded: { collapsed } },
         headers: authHeaders(TARGETS.sim),
       })
       expect(res.status()).toBe(204)

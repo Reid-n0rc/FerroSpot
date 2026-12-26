@@ -11,7 +11,7 @@ import { hideCard, serializeGrid, showCard, type GridLayout } from '../dashboard
 import { useGridBreakpoint } from '../dashboard/grid/useBreakpoint.ts'
 import { editCard, editSaid, limitsOn, type EditOp } from '../dashboard/grid/edit.ts'
 import { fitRows } from '../dashboard/grid/pointer.ts'
-import { cellStyle, drawnItems, FOLDED_LIMITS, layoutAt, modeOff, serializeStored, storedGrid } from '../dashboard/grid/view.ts'
+import { cellStyle, drawnItems, FOLDED_LIMITS, layoutAt, modeOff, storedGrid } from '../dashboard/grid/view.ts'
 import { GridEditBar, GridHandle, KEYS_HINT_ID, type CardEditing } from '../dashboard/GridEdit.tsx'
 import { draggedStyle, inOrder, rowMetrics, useGridDrag } from '../dashboard/useGridDrag.ts'
 import {
@@ -374,16 +374,15 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
   // edit of either never changes the other.
   const layout = useMemo(() => layoutAt(wide, narrowRaw, breakpoint, DESKTOP_SPECS), [wide, narrowRaw, breakpoint])
   const setLayout = (next: GridLayout | null) => {
+    // Each grid's layout is its own, and both go to the account (#426).
+    const stored = next && serializeGrid(next)
     if (narrow) {
-      // Kept in this browser only, for now (#426).
-      const stored = next && serializeGrid(next)
       writeNarrow(window.localStorage, stored)
       setNarrowRaw(stored)
-      return
+    } else {
+      writeLayout(window.localStorage, stored)
+      setRaw(stored)
     }
-    const stored = next && serializeStored(next)
-    writeLayout(window.localStorage, stored)
-    setRaw(stored)
     layoutChanged()
   }
   // A card the hotspot can't show now keeps its slot, drawn nowhere.
