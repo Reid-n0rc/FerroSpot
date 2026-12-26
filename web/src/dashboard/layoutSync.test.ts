@@ -225,6 +225,18 @@ describe('the layout document', () => {
     expect(localDoc(store).desktop).toEqual(grid(['now', 'radio']))
   })
 
+  it('keeps both grids as they are when another browser changed only the phone and the folds (#426)', () => {
+    // What the grids write after an edit (grid/store.ts serializeGrid).
+    const wide = JSON.stringify({ version: 2, ...SERVER.desktop })
+    const narrow = JSON.stringify({ version: 2, ...SERVER.desktop_narrow })
+    store.setItem(DESKTOP, wide)
+    store.setItem(NARROW_KEY, narrow)
+    writeLocal(store, { ...SERVER, phone: { pages: [['radio']], hidden: [] }, folded: { collapsed: ['now'] } })
+    expect(store.getItem(DESKTOP)).toBe(wide)
+    expect(store.getItem(NARROW_KEY)).toBe(narrow)
+    expect(store.getItem(PHONE)).toBe('{"pages":[["radio"]],"hidden":[]}')
+  })
+
   it('puts unknown ids back where they were', () => {
     expect(keepUnknown(undefined, ['now'])).toEqual(['now'])
     expect(keepUnknown(['sat', 'now', 'radio', 'm17', 'x2'], ['radio', 'now'])).toEqual(['sat', 'radio', 'm17', 'x2', 'now'])

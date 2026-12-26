@@ -458,7 +458,7 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
         }}
         // On the narrow grid only its own layout: the wide one stays.
         onReset={() => setLayout(null)}
-        grid={{ narrow, modeOff: off, empty: drawn.length === 0 }}
+        grid={{ narrow, modeOff: off, empty: layout.items.length === 0 }}
       />
       <FirstStart />
       {gridEdit && (

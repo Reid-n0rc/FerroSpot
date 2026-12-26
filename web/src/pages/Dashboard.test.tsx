@@ -1302,6 +1302,22 @@ describe('optional cards and Add card (#296 part B)', () => {
     expect(screen.queryByText(empty)).toBeNull()
   })
 
+  it('does not say every card is hidden while a card keeps its slot with its mode off (#426)', () => {
+    offer(false)
+    window.localStorage.setItem(
+      layoutKey('desktop'),
+      JSON.stringify({
+        version: 2,
+        items: [{ id: 'satellites', x: 0, y: 0, w: 6, h: 18 }],
+        hidden: ['now', 'activity', 'radio', 'modes', 'networks', 'services', 'health'],
+      }),
+    )
+    render(<App />)
+    feed()
+    expect(titles()).toEqual([])
+    expect(screen.queryByText('All cards are hidden. Choose Edit layout to show them again.')).toBeNull()
+  })
+
   it('turns the old Satellites display setting into the layout before it is read', () => {
     offer(true)
     window.localStorage.setItem(DISPLAY_KEY, JSON.stringify({ satellites: 'hidden' }))
