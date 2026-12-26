@@ -220,26 +220,47 @@
   margin-inline: var(--space-1);
 }
 
-/* --- Desktop grid: 1, 2, 3 or 4 columns as width allows ------------------- */
+/* --- Desktop grid: cards placed by their stored cells (#426) -------------- */
 
+/* Fluid columns (12, or 8 on a narrow desktop; Dashboard.tsx sets the count)
+ * and rows of a fixed height. Each card's `grid-column` and `grid-row` come
+ * straight from the layout, so nothing is measured or repacked to draw it,
+ * and a card never moves because another one's content grew. */
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
-  gap: var(--space-4);
-  /* Cards keep their own height: a folded card frees its space (#260). */
-  align-items: start;
+  grid-template-columns: repeat(var(--grid-columns, 12), minmax(0, 1fr));
+  grid-auto-rows: var(--grid-row);
+  gap: var(--card-gap);
 }
 
-/* Packed (dashboard/masonry.ts): each card is placed in the column that is
- * free highest up, spanning as many 4 px rows as it is tall, so cards move
- * up under a folded one and no row is as tall as its tallest card. */
-.grid[data-masonry] {
-  grid-auto-rows: 4px;
-  row-gap: 0;
+/* A card fills its cell; what doesn't fit scrolls inside it (below). */
+.grid > .card-slot {
+  min-height: 0;
+  /* Its own width decides how a card lays out its rows (below). */
+  container: card-slot / inline-size;
 }
 
 .grid .card-slot > .card {
   flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* A card under 20rem wide (a quarter of the grid up to about 1500 px) has no
+ * room for a label beside its status: the status goes under it, by the
+ * card's own width, so it holds at any size a card is given. */
+@container card-slot (max-width: 20rem) {
+  /* Over the cards' own columns (`.networks .status-row`, Services). */
+  .grid > .card-slot .status-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The row's pill is the only place the Networks card names the reflector:
+ * in a cell it wraps rather than ending in an ellipsis. */
+.grid .networks .status-row :is(.badge, .badge-text) {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .card-slot {
@@ -248,20 +269,10 @@
   flex-direction: column;
 }
 
-/* The grid only shows from 1024 px, where it has two columns or more.
- * Activity is wide: the next cards fill in beside it. */
-.grid .slot-activity {
-  grid-column: span 2;
-}
-
 .grid[data-editing] .card-slot {
   outline: 1px dashed var(--border-strong);
   outline-offset: 4px;
   border-radius: var(--radius-card);
-}
-
-.card-slot[data-dragging] {
-  opacity: 0.6;
 }
 
 .edit-bar {
@@ -286,15 +297,6 @@
 
 .grid .edit-title {
   visibility: hidden;
-}
-
-.drag-handle {
-  cursor: grab;
-  touch-action: none;
-}
-
-.card-slot[data-dragging] .drag-handle {
-  cursor: grabbing;
 }
 
 /* --- Phone and tablet: pages that fit the viewport ------------------------ */
@@ -390,18 +392,19 @@
 }
 
 /* Tiles scroll within the tile (decision 90, #459): the pager bounds each
- * card (dashboard/tileScroll.ts), and the body under the fixed header takes
- * what is left and scrolls when its content outgrows it. */
-.pager-page > .card-slot > .card.tile {
+ * card (dashboard/tileScroll.ts) and the desktop grid gives each its cell
+ * (#426), and the body under the fixed header takes what is left and scrolls
+ * when its content outgrows it. */
+:is(.pager-page, .grid) > .card-slot > .card.tile {
   display: flex;
   flex-direction: column;
 }
 
-.pager-page .tile > .tile-header {
+:is(.pager-page, .grid) .tile > .tile-header {
   flex: none;
 }
 
-.pager-page .tile > .tile-body {
+:is(.pager-page, .grid) .tile > .tile-body {
   flex: 1 1 auto;
   min-height: 0;
 }
@@ -409,7 +412,7 @@
 /* Never sideways, so a swipe on a tile always turns the page. The padding,
  * taken back by the margin, keeps focus rings by the edges inside the
  * scrollport, as `overflow-clip-margin` does unbounded. */
-.pager-page .tile-body-inner {
+:is(.pager-page, .grid) .tile-body-inner {
   overflow-x: hidden;
   overflow-y: auto;
   padding: var(--space-1);
@@ -418,19 +421,19 @@
 
 /* A pull at a scrolled body's top stays in it: no refresh by accident. Only
  * while it scrolls, so elsewhere the pull reaches the browser (decision 76). */
-.pager-page .tile-body-inner[data-overflow] {
+:is(.pager-page, .grid) .tile-body-inner[data-overflow] {
   overscroll-behavior-y: contain;
 }
 
 /* A table that scrolls sideways in its own region (the Satellite list)
  * scrolls down in it too, at most the room the body shows, so its column
  * headings stay in view; the body scrolls to bring it in. */
-.pager-page .tile-body-inner[data-overflow] .table-scroll {
+:is(.pager-page, .grid) .tile-body-inner[data-overflow] .table-scroll {
   max-height: calc(var(--tile-room) - 0.5rem);
 }
 
 /* Column headings stay in view while a table scrolls in a tile. */
-.pager-page .tile-body-inner thead th {
+:is(.pager-page, .grid) .tile-body-inner thead th {
   position: sticky;
   top: 0;
   z-index: var(--z-raised);
@@ -438,7 +441,7 @@
 }
 
 /* More below: a fade at the foot of the body (decision 90). */
-.pager-page .tile-body-inner[data-more]::after {
+:is(.pager-page, .grid) .tile-body-inner[data-more]::after {
   content: '';
   display: block;
   position: sticky;
@@ -450,7 +453,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pager-page .tile-body-inner[data-more]::after {
+  :is(.pager-page, .grid) .tile-body-inner[data-more]::after {
     height: 0;
     margin-top: -1px;
     background: none;
@@ -1150,8 +1153,13 @@
   white-space: nowrap;
 }
 
-/* Wide card: show target and source columns too. */
-@media (min-width: 1280px) {
+/* Wide card: show target and source columns too. By the card's own width
+ * (#426): on the grid a card is as wide as its layout says, at any window. */
+.grid .calls-box {
+  container-type: inline-size;
+}
+
+@container (min-width: 38rem) {
   .grid :is(.call-row, .calls-head) {
     grid-template-columns: 4.5rem minmax(7rem, 1.4fr) 4.75rem 5.5rem minmax(4rem, 1fr) 3.5rem 4.5rem;
     grid-template-areas: 'time who badge mode to src dur';
@@ -1388,11 +1396,7 @@
   opacity: 0;
 }
 
-/* --- System health: folded while healthy, first and highlighted when not --- */
-
-.grid .slot-health:has([data-degraded]) {
-  order: -1;
-}
+/* --- System health: folded while healthy, highlighted when not ------------- */
 
 .card.system[data-degraded] {
   border-color: var(--warn-fg);

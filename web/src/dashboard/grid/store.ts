@@ -3,7 +3,7 @@
 // migration (NFR-12: no manual step), hide/show and the view transform for
 // folded cards and cards whose mode is off. Card ids are plain strings here;
 // the dashboard passes its registry in.
-import { type Breakpoint, COLUMNS, type GridSpec, scaleLayout, specIn } from './breakpoints.ts'
+import { type Breakpoint, COLUMNS, type GridSpec, rowsIn, scaleLayout, specIn } from './breakpoints.ts'
 import { below, compactUp, firstFit, type Item, readingOrder } from './geometry.ts'
 
 export interface GridLayout {
@@ -15,30 +15,40 @@ export interface GridLayout {
 }
 
 /** Default sizes and limits, in the wide grid's cells. Rows are the grid's
- * row token (about 24 px). */
+ * row token (about 24 px) with the card gap between them. The default
+ * heights are what each card's content takes at its default width on the
+ * demo hotspot (measured at 1200 to 1830 px, Now with a call on air), so
+ * nothing scrolls inside a card until it holds more than that; Services
+ * has room for six, which the M17 demo hotspot (`?demo-m17`) and a hotspot
+ * with a screen run. `hNarrow` is
+ * the same measure on the narrow grid at 1024 px, where Activity's rows,
+ * Radio's facts, the Networks pills and the Satellites table wrap; Modes
+ * keeps Networks' height, so the pair still ends on one line. */
 export const GRID_SPECS: Readonly<Record<string, GridSpec>> = {
-  now: { w: 6, h: 6, minW: 3, minH: 4 },
-  activity: { w: 6, h: 16, minW: 4, minH: 8 },
-  radio: { w: 6, h: 10, minW: 3, minH: 5 },
-  modes: { w: 6, h: 8, minW: 3, minH: 4 },
-  networks: { w: 3, h: 8, minW: 3, minH: 4 },
-  services: { w: 6, h: 10, minW: 3, minH: 4 },
-  health: { w: 3, h: 8, minW: 3, minH: 5 },
-  satellites: { w: 6, h: 10, minW: 3, minH: 6 },
+  now: { w: 6, h: 13, minW: 3, minH: 4 },
+  activity: { w: 6, h: 17, hNarrow: 19, minW: 4, minH: 8 },
+  radio: { w: 6, h: 18, hNarrow: 19, minW: 3, minH: 5 },
+  modes: { w: 3, h: 8, hNarrow: 9, minW: 3, minH: 4 },
+  networks: { w: 3, h: 8, hNarrow: 9, minW: 3, minH: 4 },
+  services: { w: 6, h: 13, minW: 3, minH: 4 },
+  health: { w: 6, h: 9, minW: 3, minH: 5 },
+  satellites: { w: 6, h: 19, hNarrow: 24, minW: 3, minH: 6 },
 }
 
 /** The station default (wide grid), following the maintainer's width rule:
- * Networks and System health side by side under Activity fill its width,
- * Satellites under them takes it again. */
+ * two halves; Networks and Modes side by side under Activity fill its
+ * width, and Services under them takes it again. System health is last in
+ * its half, so when it opens for a problem no card moves. Satellites, which
+ * few hotspots have, is last in the other. */
 export const DEFAULT_ITEMS: readonly Item[] = [
-  { id: 'activity', x: 0, y: 0, w: 6, h: 16 },
-  { id: 'now', x: 6, y: 0, w: 6, h: 6 },
-  { id: 'radio', x: 6, y: 6, w: 6, h: 10 },
-  { id: 'networks', x: 0, y: 16, w: 3, h: 8 },
-  { id: 'health', x: 3, y: 16, w: 3, h: 8 },
-  { id: 'modes', x: 6, y: 16, w: 6, h: 8 },
-  { id: 'satellites', x: 0, y: 24, w: 6, h: 10 },
-  { id: 'services', x: 6, y: 24, w: 6, h: 10 },
+  { id: 'activity', x: 0, y: 0, w: 6, h: 17 },
+  { id: 'now', x: 6, y: 0, w: 6, h: 13 },
+  { id: 'radio', x: 6, y: 13, w: 6, h: 18 },
+  { id: 'networks', x: 0, y: 17, w: 3, h: 8 },
+  { id: 'modes', x: 3, y: 17, w: 3, h: 8 },
+  { id: 'services', x: 0, y: 25, w: 6, h: 13 },
+  { id: 'health', x: 6, y: 31, w: 6, h: 9 },
+  { id: 'satellites', x: 0, y: 38, w: 6, h: 19 },
 ]
 
 /** The cards a layout is built from, in the registry's default order, with
@@ -47,13 +57,20 @@ export type Specs = Readonly<Record<string, GridSpec>>
 
 const limitsIn = (specs: Specs, cols: number) => (id: string) => specIn(specs[id]!, cols)
 
+/** `items` of the wide grid on `bp`'s columns: widths scaled, and on the
+ * narrow grid each card as tall as its content needs there (`rowsIn`). */
+export function scaleTo(items: readonly Item[], specs: Specs, bp: Breakpoint): Item[] {
+  const cols = COLUMNS[bp]
+  if (cols === COLUMNS.desktop) return [...items]
+  return scaleLayout(items, COLUMNS.desktop, cols, limitsIn(specs, cols), (i) => rowsIn(specs[i.id]!, i.h, cols))
+}
+
 /** The default layout of a breakpoint for these cards. Cards without a
  * default slot go to the first free spot. */
 export function defaultGrid(specs: Specs, bp: Breakpoint): GridLayout {
   const known = DEFAULT_ITEMS.filter((i) => Object.hasOwn(specs, i.id))
   const wide = fill(known, Object.keys(specs), specs, COLUMNS.desktop)
-  const items = bp === 'desktop' ? wide : scaleLayout(wide, COLUMNS.desktop, COLUMNS[bp], limitsIn(specs, COLUMNS[bp]))
-  return { version: 2, items, hidden: [] }
+  return { version: 2, items: scaleTo(wide, specs, bp), hidden: [] }
 }
 
 /** Adds every id not yet in `items` at its default size, first free spot. */

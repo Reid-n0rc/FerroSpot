@@ -27,11 +27,14 @@ test('a layout saved in one browser shows in another for the same user', { annot
   const saved = page.waitForResponse(
     (r) => r.url().endsWith('/api/v1/me/layout') && r.request().method() === 'PUT' && r.status() === 204,
   )
-  await page.getByRole('button', { name: 'Move Activity up' }).click()
-  await page.getByRole('button', { name: 'Hide Radio' }).click()
+  await page.getByRole('button', { name: 'Move Now down' }).click()
+  await page.getByRole('button', { name: 'Hide Services' }).click()
   await page.getByRole('button', { name: 'Done' }).click()
   await saved
-  const expected = ['Activity', 'Now', 'Modes', 'Networks', 'Services', 'System health']
+  // The hotspot keeps the order the cards read in and the hidden ones; the
+  // cells stay in the browser (#426), so the other browser lays the cards
+  // out in that order.
+  const expected = ['Activity', 'Radio', 'Networks', 'Modes', 'Now', 'System health']
   expect(await titles(page)).toEqual(expected)
 
   // A second browser: same account, nothing in its storage.
@@ -41,7 +44,7 @@ test('a layout saved in one browser shows in another for the same user', { annot
   await expect.poll(() => titles(second)).toEqual(expected)
   // It came from the hotspot, and this browser keeps a copy for next time.
   const stored = await second.evaluate(() => localStorage.getItem('ferrospot.dashboard.layout.desktop'))
-  expect(JSON.parse(stored!)).toMatchObject({ hidden: ['radio'] })
+  expect(JSON.parse(stored!)).toMatchObject({ hidden: ['services'] })
   await other.close()
 
   // Someone without an account keeps the built-in layout.
@@ -49,7 +52,7 @@ test('a layout saved in one browser shows in another for the same user', { annot
   const viewer = await anon.newPage()
   await openDashboard(viewer)
   await expect(viewer.getByTestId('sign-in')).toBeVisible()
-  expect(await titles(viewer)).toEqual(['Now', 'Activity', 'Radio', 'Modes', 'Networks', 'Services', 'System health'])
+  expect(await titles(viewer)).toEqual(['Activity', 'Now', 'Radio', 'Networks', 'Modes', 'Services', 'System health'])
   await anon.close()
 })
 
@@ -64,7 +67,8 @@ test('an optional card the hotspot does not offer keeps its slot, and Add card w
   })
   expect(put.status()).toBe(204)
   await openDashboard(page)
-  await expect.poll(() => titles(page)).toEqual(['Now', 'Activity', 'Radio', 'Modes', 'Networks', 'Services', 'System health'])
+  // Laid out in that order, the cards after the missing one closing up.
+  await expect.poll(() => titles(page)).toEqual(['Now', 'Radio', 'Activity', 'Services', 'Modes', 'Networks', 'System health'])
   await expect(page.getByRole('region', { name: 'Satellites' })).toHaveCount(0)
 
   const editButton = page.getByRole('button', { name: 'Edit layout' })
@@ -89,5 +93,5 @@ test('an optional card the hotspot does not offer keeps its slot, and Add card w
   await page.getByRole('button', { name: 'Move Activity up' }).focus()
   await page.keyboard.press('Enter')
   const body = (await saved).request().postDataJSON() as { desktop: { order: string[] } }
-  expect(body.desktop.order.slice(0, 3)).toEqual(['activity', 'now', 'satellites'])
+  expect(body.desktop.order.slice(0, 3)).toEqual(['activity', 'satellites', 'now'])
 })

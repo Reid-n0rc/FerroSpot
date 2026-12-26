@@ -453,14 +453,16 @@ export function ActivityCard({
           ) : shown.length === 0 ? (
             <p className="empty">No {filter === 'rf' ? 'RF' : 'network'} calls in the recent list.</p>
           ) : (
-            <>
+            // The box is what the list's columns follow on the grid (#426):
+            // a wide card shows the target and source too.
+            <div className="calls-box">
               <CallsHead id={headId} className="calls-head" />
               <ul className="calls" data-testid="last-heard" aria-describedby={headId}>
                 {shown.map((c, i) => (
                   <CallRow key={keys[i]} call={c} live={live} onOpen={setOpen} />
                 ))}
               </ul>
-            </>
+            </div>
           )}
           {hidden > 0 && (
             <p className="detail kerchunk-note" data-testid="kerchunks-hidden">

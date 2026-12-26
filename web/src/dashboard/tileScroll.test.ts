@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   applyTileBounds,
   clearTileBounds,
+  foldedHeight,
+  markCellOverflow,
   measureSlot,
   onTileScroll,
   pagerBounds,
@@ -147,6 +149,47 @@ describe('the DOM side', () => {
     expect(b.el.style.maxHeight).toBe('')
     for (const attr of ['role', 'aria-label', 'tabindex', 'data-overflow', 'data-more']) expect(a.body).not.toHaveAttribute(attr)
     expect(a.body.style.getPropertyValue('--tile-room')).toBe('')
+  })
+
+  it('marks a grid card taller than its cell as the scroll region, and unmarks it when it fits (#426)', () => {
+    const a = slot('Radio', { h: 300, client: 250, scroll: 600 })
+    markCellOverflow([a.el])
+    expect(a.el.style.maxHeight).toBe('')
+    expect(a.body).toHaveAttribute('role', 'region')
+    expect(a.body).toHaveAttribute('aria-label', 'Radio, more to scroll')
+    expect(a.body).toHaveAttribute('tabindex', '0')
+    expect(a.body).toHaveAttribute('data-more')
+    expect(a.body.style.getPropertyValue('--tile-room')).toBe('250px')
+    // Again, unchanged: still marked.
+    markCellOverflow([a.el])
+    expect(a.body).toHaveAttribute('data-overflow')
+    const fits = slot('Modes', { h: 80, client: 40, scroll: 40 })
+    markCellOverflow([fits.el])
+    expect(fits.body).not.toHaveAttribute('role')
+    // Folded, a body shows nothing: no region. A slot with no tile is left alone.
+    const folded = slot('Radio', { h: 48, client: 0, scroll: 600, folded: true })
+    folded.body.setAttribute('data-overflow', '')
+    markCellOverflow([folded.el])
+    expect(folded.body).not.toHaveAttribute('data-overflow')
+    expect(() => markCellOverflow([document.createElement('div')])).not.toThrow()
+  })
+
+  it('measures what a folded card needs: its header, padding and border, and the edit bar (#426)', () => {
+    const el = document.createElement('div')
+    el.innerHTML = '<div class="edit-bar"></div><section class="card tile"><div class="tile-header"></div></section>'
+    document.body.append(el)
+    const card = el.querySelector<HTMLElement>('.tile')!
+    card.style.padding = '12px'
+    card.style.border = '1px solid'
+    el.querySelector<HTMLElement>('.edit-bar')!.style.marginBottom = '8px'
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('tile-header') ? 52 : this.classList.contains('edit-bar') ? 36 : 0
+    })
+    expect(foldedHeight(el)).toBe(36 + 8 + 52 + 24 + 2)
+    el.querySelector('.edit-bar')!.remove()
+    expect(foldedHeight(el)).toBe(52 + 24 + 2)
+    expect(foldedHeight(document.createElement('div'))).toBe(0)
+    el.remove()
   })
 
   it('caps no card in the short class (#713): no bound, no region, no fade', () => {

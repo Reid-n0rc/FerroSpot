@@ -55,7 +55,6 @@ src/index.css: line-height: 1.25
 src/index.css: margin-left: auto
 src/index.css: margin-left: var(--space-1)
 src/index.css: opacity: 0.4
-src/index.css: opacity: 0.6
 src/index.css: padding: 0.12rem 0.55rem
 src/index.css: padding: 0.2rem
 src/index.css: padding: 0.2rem 0

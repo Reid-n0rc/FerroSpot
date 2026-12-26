@@ -11,6 +11,7 @@ import {
   isDefault,
   layoutKey,
   loadLayout,
+  readLayout,
   loadPage,
   loadPaged,
   moveBy,
@@ -24,6 +25,7 @@ import {
   parseLayout,
   parsePaged,
   saveLayout,
+  writeLayout,
   savePage,
   savePaged,
   showPaged,
@@ -74,6 +76,15 @@ describe('desktop layout persistence', () => {
     saveLayout(s, layout)
     expect(s.data.has(layoutKey('desktop'))).toBe(true)
     expect(loadLayout(s)).toEqual(layout)
+  })
+
+  it('reads and writes the desktop grid as stored, and nothing for a reset (#426)', () => {
+    const s = memory()
+    expect(readLayout(s)).toBeNull()
+    writeLayout(s, '{"version":2,"items":[],"hidden":[],"order":[]}')
+    expect(readLayout(s)).toBe('{"version":2,"items":[],"hidden":[],"order":[]}')
+    writeLayout(s, null)
+    expect(s.data.size).toBe(0)
   })
 
   it('stores the default as nothing (reset)', () => {

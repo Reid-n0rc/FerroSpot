@@ -353,7 +353,8 @@ start it only from an overscroll of the document at its top.
   while it is looked at (`tile-scroll.e2e.ts`).
 - **Nothing between the page and the document** sets
   `overscroll-behavior-y` or a `touch-action` that stops a vertical pan;
-  `touch-action: none` is on the edit mode's drag handles only. The
+  no `touch-action: none` anywhere today (the grid's drag handles, a later
+  part of #426, will be the only place). The
   exceptions keep a nested scroll that is essential and contain it, so a
   pull inside them never refreshes: sheets and the palette (the backdrop,
   the sheet body and the palette list), the Logs viewer (it follows the
@@ -783,8 +784,9 @@ no visible title (the sidebar already says where you are) but keeps its
 `h1` for screen readers, visually hidden (#130, decision 54). "Edit layout"
 is an icon button (a pencil, not the Dashboard tab's grid; its name and
 tooltip are *Edit layout*, and it reads *Done* while editing) that
-toggles drag handles and keyboard Move up/down, and "Reset layout" (shown
-while editing) restores the
+toggles the edit bars (Move up/down and Hide on each card; the desktop
+grid's own move and resize handles come with the next parts of #426), and
+"Reset layout" (shown while editing) restores the
 default. While editing, **Add card** lists the hidden cards to show again
 ("Show Radio"; a screen reader hears "Radio added to the dashboard"). *Show X*
 hands its keyboard focus on to the next chip, else the previous one, else
@@ -821,18 +823,88 @@ a sign-out, a browser holding the last account's layout goes back to the
 station default (a shared tablet doesn't keep showing it), unless that account
 left a change the hotspot never got. Cards this version doesn't know (a card only some stations have,
 or one a later version adds) keep their place in a saved layout; the dashboard
-leaves them out when it draws. On desktop the grid fills as
-many columns of at least 19rem as fit (two at 1024 px), and Activity spans two
-columns. Cards keep their own height and the grid is **packed** (masonry):
-each card goes, in order, into the column that is free highest up, so a
-folded card frees its space and the cards under it move up, with no row as
-tall as its tallest card (`web/src/dashboard/masonry.ts`). The pack runs in a
-ResizeObserver's reports, the first one included, which comes after the browser
-has laid the cards out and before it paints, so the first frame is already
-packed without a forced layout in React's render (#267). Phones and tablets
+leaves them out when it draws. Phones and tablets
 get curated pages instead of the grid squeezed into one column (below).
 
-Default order:
+#### The desktop grid
+
+On desktop the dashboard is a **grid of placed cards** (#426, decision 132,
+`web/src/dashboard/grid/`): every card has a cell `{ x, y, w, h }` in the
+layout, and the page draws it there with CSS `grid-column` and `grid-row`.
+Nothing is measured or repacked to draw the page, so the first frame is the
+final one, and no card moves when a call starts, data arrives or another
+card's content grows.
+
+- **Columns and rows.** 12 fluid columns from 1200 px wide, 8 on a narrow
+  desktop (1024 to 1199 px, and the tall, wide tablet viewport). Rows are
+  `--grid-row` (1.5rem) with the card gap between them. The arrangement is the
+  same at every width. The narrow grid is the wide layout scaled to 8
+  columns (a 6-wide card takes 4, a 3-wide one 2), and a card whose content
+  wraps onto more rows there is taller by that much (*Tall, narrow* below),
+  so the cards under it start lower.
+- **A card lays out by its own width,** not the window's (a container
+  query on its cell): under 20rem (a quarter of the grid up to about
+  1500 px wide) a status row puts the status under its label. In the
+  Networks card the status pill, the only place the card names the
+  reflector, wraps instead of ending in an ellipsis, so the whole name
+  shows at every width.
+- **Width rule** (the maintainer's): cards stacked in the same columns have
+  the same width, and two cards side by side under a wide card fill its
+  width exactly. The station default keeps it:
+
+  | Card | Column | Row | Wide | Tall | Tall, narrow |
+  |---|---|---|---|---|---|
+  | Activity | 1 | 1 | 6 | 17 | 19 |
+  | Now | 7 | 1 | 6 | 13 | 13 |
+  | Radio | 7 | 14 | 6 | 18 | 19 |
+  | Networks | 1 | 18 | 3 | 8 | 9 |
+  | Modes | 4 | 18 | 3 | 8 | 9 |
+  | Services | 1 | 26 | 6 | 13 | 13 |
+  | System health | 7 | 32 | 6 | 9 | 9 |
+  | Satellites (optional) | 1 | 39 | 6 | 19 | 24 |
+
+  The heights are what each card's content takes on the demo hotspot at its
+  default width (Now with a call on air; Services with room for six
+  services, as the M17 demo hotspot runs): *Tall* from 1200 px, *Tall,
+  narrow* on the 8-column grid at 1024 px, its narrowest, so on a fresh
+  install no card scrolls inside at any desktop width. Modes has Networks'
+  height, so the pair ends on one line. A card the user later sizes grows by
+  the same share on the narrow grid. System health is last in its half, so
+  when it opens for a problem nothing under it has to move; it keeps its
+  warning border and stays in its cell (it used to go to the first place,
+  a card that moved when data arrived).
+- **Reading order.** The cards are in the DOM top to bottom, then from the
+  inline start, so Tab and screen readers follow the grid (WCAG 1.3.2,
+  2.4.3). Columns count from the inline start, so RTL mirrors it.
+- **A card taller than its cell** scrolls inside the card, as on the pager
+  (decision 90): the header and its pills stay, the body is a named,
+  focusable region (*Radio, more to scroll*) only while it overflows,
+  `overscroll-behavior: contain`, with the fade at its foot.
+- **A folded card** keeps its columns and width and takes the rows its
+  header needs (two; more where the pills wrap in a narrow card). Only the
+  cards under it, in its columns, move up; unfolding puts them back, and the
+  card has its old height again. The Activity list shows the target and
+  source columns by the card's own width (38rem of list), not the window's.
+- **What is stored.** The layout is version 2: `{ version: 2, items: [{ id,
+  x, y, w, h }], hidden, order }` in this browser. `order` is the cards as
+  they read, which with `hidden` is what the hotspot's layout store keeps
+  today, so **the cells stay in the browser that set them**: another browser
+  of the same account lays the cards out in that order, each at its default
+  size in the first free spot. (Storing the cells on the hotspot is a later
+  part of #426.) An older `{ order, hidden }` layout is laid out the same
+  way, with no step for the user (NFR-12); nothing stored is the station
+  default above.
+- **Editing, for now.** *Move up* puts a card one row higher, so the card
+  above goes under it; *Move down* puts it under the next card below. Both
+  are disabled where there is nothing to pass. They act on the wide layout
+  at either width. A card shown again from *Add card* goes to the first
+  free spot at its default size. Dragging, resizing, *Fit to content* and
+  *Position and size* come with the next parts of #426.
+
+The cards, in the registry's order (`CARD_IDS` in `dashboard/layout.ts`),
+which the phone and tablet pager uses. It is not the desktop grid's order:
+the grid's default places are the table above.
+
 1. **Now:** the live caller, large (callsign, then the name and location
    from the DMR ID database when it knows them, mode, target, and live only
    what was measured, as in the detail sheet: RSSI and BER for an RF call,
@@ -1053,7 +1125,8 @@ Default order:
    viewer, who has no Settings, sees no link.
 6. **Services:** a compact list with status pills; drill down to System.
 7. **System health:** folded to its header (an *OK* pill) when healthy,
-   opened and moved first when degraded; it folds again by itself once
+   opened when degraded, where it is (no card moves for it,
+   [the desktop grid](#the-desktop-grid)); it folds again by itself once
    healthy (*Open on problems*, below). Signed in, a *DMR ID* row appears
    only while RadioID's database disagrees with the station's IDs (#441):
    *Not in RadioID* or *Other callsign*, a warning, with the plain sentence
@@ -1200,7 +1273,8 @@ The tile kit (#34, `web/src/tiles/Tile.tsx`):
   settings](#display-settings). Now and Activity have no problem state.
 - **Expand all / Collapse all** in Display settings and the command palette
   (*Expand all cards*, *Collapse all cards*).
-- **Layout:** on desktop the packed grid closes up under a folded card; on
+- **Layout:** on desktop the cards under a folded card, in its columns,
+  move up ([the desktop grid](#the-desktop-grid)); on
   phone and tablet pages a folded card is a compact row and the next card
   on the page moves up (pages keep their cards; nothing moves between pages).
 

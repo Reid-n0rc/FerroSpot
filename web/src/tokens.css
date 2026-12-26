@@ -169,6 +169,8 @@
    * cards, and main's padding (its top, and its other sides). */
   --card-pad: var(--space-4);
   --card-gap: var(--space-4);
+  /* A row of the desktop grid (#426): cards are whole rows tall. */
+  --grid-row: 1.5rem;
   --page-pad-top: var(--space-3);
   --page-pad: var(--space-4);
   --motion: 160ms;

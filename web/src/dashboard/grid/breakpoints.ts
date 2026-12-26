@@ -19,6 +19,18 @@ export const gridBreakpoint = (width: number): Breakpoint => (width < NARROW_BEL
 export interface GridSpec extends Limits {
   w: number
   h: number
+  /** The default height on the narrow grid, where the card is narrower and
+   * its content wraps onto more rows. Without it, `h`. */
+  hNarrow?: number
+}
+
+/** The rows a card `h` rows tall on the wide grid gets on `cols` columns:
+ * the same, or on the narrow grid taller by what its default grows there
+ * (`hNarrow` over `h`, rounded up), so a card that fits its content on the
+ * wide grid still does. */
+export function rowsIn(spec: GridSpec, h: number, cols: number): number {
+  if (cols >= COLUMNS.desktop || spec.hNarrow === undefined) return h
+  return Math.max(h, Math.ceil((h * spec.hNarrow) / spec.h))
 }
 
 /** A spec in another column count: widths scale (minimum rounded up, maximum
@@ -33,13 +45,14 @@ export function specIn(spec: GridSpec, cols: number, from = COLUMNS.desktop): Gr
 
 /** A layout in another column count. Both edges of every card scale (so
  * cards that shared an edge still do), then each card is widened to its
- * `minW`, overlaps are pushed down in reading order and the result compacts
- * up. */
+ * `minW` and given the height `rows` names (its own without it), overlaps
+ * are pushed down in reading order and the result compacts up. */
 export function scaleLayout(
   items: readonly Item[],
   from: number,
   to: number,
   limits: (id: string) => Limits,
+  rows: (item: Item) => number = (item) => item.h,
 ): Item[] {
   const r = to / from
   const placed: Item[] = []
@@ -48,7 +61,7 @@ export function scaleLayout(
     const minW = Math.min(to, limits(it.id).minW)
     const w = Math.max(minW, Math.round((it.x + it.w) * r) - x)
     x = Math.min(x, to - w)
-    placed.push(below({ ...it, x, w }, placed))
+    placed.push(below({ ...it, x, w, h: rows(it) }, placed))
   }
   return compactUp(placed)
 }
