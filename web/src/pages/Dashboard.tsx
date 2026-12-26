@@ -297,14 +297,22 @@ function useCellScroll(grid: RefObject<HTMLElement | null>) {
       el.querySelectorAll('.tile-body-inner, .tile-body-inner > *').forEach((part) => sizes.observe(part))
       el.querySelectorAll(':scope > [data-card], .tile-body-inner').forEach((box) => arrivals.observe(box, { childList: true }))
     }
+    // What a card draws changed (its data arrived, a lazy card loaded): the
+    // new parts are watched, and their first size report marks the cards.
+    // Parts that only went away are marked in the next frame, never here:
+    // reading sizes now would lay the whole page out inside the render that
+    // drew the data (#267).
+    let frame = 0
     const arrivals = new MutationObserver(() => {
       watch()
-      mark()
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(mark)
     })
     arrivals.observe(el, { childList: true })
     watch()
     el.addEventListener('scroll', onTileScroll, true)
     return () => {
+      cancelAnimationFrame(frame)
       sizes.disconnect()
       arrivals.disconnect()
       el.removeEventListener('scroll', onTileScroll, true)
