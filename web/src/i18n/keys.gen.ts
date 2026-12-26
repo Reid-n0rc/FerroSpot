@@ -111,7 +111,9 @@ export interface Messages {
   'dashboard.firstStart.title': Record<never, never>
   'dashboard.firstStart.viewer': Record<never, never>
   'dashboard.gatewayReports': { gateway: string | number; action: string | number }
+  'dashboard.grid.cancelled': { title: string | number; x: string | number; y: string | number }
   'dashboard.grid.column': Record<never, never>
+  'dashboard.grid.dragHint': Record<never, never>
   'dashboard.grid.edge': { title: string | number }
   'dashboard.grid.fit': { title: string | number }
   'dashboard.grid.fitted': { title: string | number; h: string | number }
@@ -126,6 +128,7 @@ export interface Messages {
   'dashboard.grid.position': { title: string | number; x: string | number; y: string | number; w: string | number; h: string | number }
   'dashboard.grid.pushed': { position: string | number; count: number }
   'dashboard.grid.resize': { title: string | number }
+  'dashboard.grid.resizeHint': Record<never, never>
   'dashboard.grid.row': Record<never, never>
   'dashboard.grid.width': Record<never, never>
   'dashboard.heartbeat.modeCount': { count: string | number; mode: string | number }

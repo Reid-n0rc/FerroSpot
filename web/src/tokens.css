@@ -28,6 +28,9 @@
   /* One accent. */
   --accent: light-dark(#0a58ca, #6cb0ff);
   --accent-bg: light-dark(#e6f0fd, #13243a);
+  /* The desktop grid's column guides while editing (#426): faint, and no
+   * meaning of their own. */
+  --grid-guide: light-dark(#e3eaf5, #161c25);
   --accent-solid: light-dark(#0a58ca, #2f7de1);
   /* Label on --accent-solid: white is 4.1:1 on the dark theme's #2f7de1, so
    * dark ink there (4.7:1). The --accent* colours stay as the brand set them. */

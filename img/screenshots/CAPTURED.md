@@ -1,5 +1,16 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Taken for #426 part B3 (dragging on the desktop grid) on 2026-12-26 from
+`vite build --mode demo` of the branch, the same way as part B2's below.
+Refreshed, each as its own entry describes, now with the faint column guides
+in the empty cells and gutters: `dashboard-edit-desktop`,
+`dashboard-edit-place-desktop`, `dashboard-edit-add-card-desktop-{dark,light}`
+and `dashboard-edit-unavailable-desktop-{dark,light}`. New:
+`dashboard-edit-drag-desktop` (1440×900, dark: Now's move handle held with the
+mouse over the first column; the dashed placeholder shows where it lands and
+Activity is pushed down under it). axe (WCAG 2.x A/AA plus `target-size`)
+found nothing in any of them, mid-drag included.
+
 Taken for #426 part B2 (editing the desktop grid without dragging) on
 2026-12-26 from `vite build --mode demo` of the branch, the same way as part
 B1's below (Playwright 1.66, Chromium, the pinned image, reduced motion, signed

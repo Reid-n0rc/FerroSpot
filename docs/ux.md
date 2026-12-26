@@ -353,8 +353,9 @@ start it only from an overscroll of the document at its top.
   while it is looked at (`tile-scroll.e2e.ts`).
 - **Nothing between the page and the document** sets
   `overscroll-behavior-y` or a `touch-action` that stops a vertical pan;
-  no `touch-action: none` anywhere today (the grid's drag handles, a later
-  part of #426, will be the only place). The
+  `touch-action: none` is set only on the desktop grid's move and resize
+  handles in edit mode (#426), so a finger on a handle drags the card and
+  anywhere else scrolls the page. The
   exceptions keep a nested scroll that is essential and contain it, so a
   pull inside them never refreshes: sheets and the palette (the backdrop,
   the sheet body and the palette list), the Logs viewer (it follows the
@@ -905,7 +906,9 @@ card's content grows.
   and size: Activity* and *Hide Activity*; a **resize handle** (*Resize
   Activity*) is last in the card, at its end corner (the left one in RTL).
   The handles are 44 and 24 px, and the only parts with `touch-action:
-  none`. Every control is an icon button whose name is its tooltip.
+  none`. Every control is an icon button whose name is its tooltip, except
+  the two handles, whose tooltips say what dragging does (*Drag to move*,
+  *Drag to resize*).
   - **Keys.** On the move handle the arrow keys move the card one cell and
     Shift with an arrow key resizes it by one; on the resize handle the
     arrow keys resize. Left and Right are as seen, also in RTL. Both handles
@@ -937,11 +940,37 @@ card's content grows.
     that fits while viewing can scroll inside while editing.
   - A card shown again from *Add card* goes to the first free spot at its
     default size.
+- **Dragging** (the wide grid; `dashboard/useGridDrag.ts`,
+  `dashboard/grid/drag.ts`). While the wide grid is edited, faint guides
+  show its 12 columns (`--grid-guide`, no meaning of their own). Either
+  handle can be dragged with a mouse, a pen or a finger (pointer events;
+  the handle captures the pointer).
+  - The **move handle** carries the card with the pointer; the **resize
+    handle** sizes it from its end corner, and the card stops at its
+    `minW`, `minH` and `maxW` and the grid's edge instead of shrinking past
+    them and springing back.
+  - A **placeholder** shows the cells where the card will land: a dashed
+    accent outline on the accent tint, never a fault or warning tone. It
+    snaps to the nearest cell (half a cell decides). The cards in its way
+    move down and free space closes up while the pointer moves, never
+    sideways, by the same rules as the keys.
+  - Each pointer move starts again from the layout the drag began on, so a
+    card pushed out of the way comes back when the dragged card moves on.
+    Nothing is stored until the drop. The page order stays as it was until
+    then, and becomes reading order again on the drop.
+  - The drop stores the layout and says it in the status line as a key step
+    does (*Now: column 1, row 1, 6 wide, 13 tall; 1 card moved down*). A
+    drop where it began changes and says nothing.
+  - **Escape** during a drag puts the card and every pushed card back and
+    says *Now: move cancelled, back at column 7, row 1*. Changes made
+    before stay, and editing goes on. A lost pointer (`pointercancel`), a
+    window crossing the narrow breakpoint and a layout from the hotspot end
+    a drag the same way.
 - **The narrow grid, for now.** Below 1200 px the grid is the wide layout
   scaled, so its edit bars keep *Move up* and *Move down* (a step on the
-  wide layout, disabled where there is nothing to pass) and Hide, until the
-  narrow grid has a layout of its own. Dragging the handles comes with the
-  next part of #426.
+  wide layout, disabled where there is nothing to pass) and Hide, with no
+  handles, guides or dragging, until the narrow grid has a layout of its
+  own (a later part of #426).
 
 The cards, in the registry's order (`CARD_IDS` in `dashboard/layout.ts`),
 which the phone and tablet pager uses. It is not the desktop grid's order:

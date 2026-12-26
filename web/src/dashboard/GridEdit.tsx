@@ -3,7 +3,7 @@
 // and size*, and the resize handle in its end corner. Every control is a
 // button that works from the keyboard and by a single click (WCAG 2.5.7);
 // dragging the handles is added on top of this.
-import { type KeyboardEvent, type ReactNode, useEffect, useRef } from 'react'
+import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useRef } from 'react'
 import { t } from '../i18n/index.ts'
 import Icon from '../icons.tsx'
 import type { Item } from './grid/geometry.ts'
@@ -21,13 +21,17 @@ export interface CardEditing {
   step: (d: Delta) => void
   /** Whether that step would change anything. */
   can: (d: Delta) => boolean
+  /** A pointer went down on one of its handles: a drag begins. */
+  drag: (kind: 'move' | 'resize', e: PointerEvent<HTMLElement>) => void
 }
 
 /** A card's move or resize handle. On the move handle the arrow keys move
  * the card one cell and Shift with an arrow key resizes it; on the resize
- * handle the arrow keys resize. Left and Right are as seen, also in RTL. */
+ * handle the arrow keys resize. Left and Right are as seen, also in RTL.
+ * Either handle can also be dragged, with a mouse, a pen or a finger. */
 export function GridHandle({ kind, edit }: { kind: 'move' | 'resize'; edit: CardEditing }) {
   const label = t(kind === 'move' ? 'dashboard.grid.move' : 'dashboard.grid.resize', { title: edit.title })
+  const tip = t(kind === 'move' ? 'dashboard.grid.dragHint' : 'dashboard.grid.resizeHint')
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
     const d = keyDelta(e.key, e.shiftKey, kind, getComputedStyle(e.currentTarget).direction === 'rtl')
     if (!d) return
@@ -39,9 +43,10 @@ export function GridHandle({ kind, edit }: { kind: 'move' | 'resize'; edit: Card
       type="button"
       className={`icon-button grid-handle grid-${kind}`}
       aria-label={label}
-      title={label}
+      title={tip}
       aria-describedby={KEYS_HINT_ID}
       onKeyDown={onKeyDown}
+      onPointerDown={(e) => edit.drag(kind, e)}
     >
       <Icon name={kind === 'move' ? 'grip' : 'resize'} />
     </button>

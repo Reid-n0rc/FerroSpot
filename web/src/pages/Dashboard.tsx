@@ -10,9 +10,10 @@ import { COLUMNS } from '../dashboard/grid/breakpoints.ts'
 import { GRID_SPECS, hideCard, showCard, type GridLayout, type Specs } from '../dashboard/grid/store.ts'
 import { useGridBreakpoint } from '../dashboard/grid/useBreakpoint.ts'
 import { editCard, editSaid, type EditOp } from '../dashboard/grid/edit.ts'
-import { fitRows, type Metrics } from '../dashboard/grid/pointer.ts'
+import { fitRows } from '../dashboard/grid/pointer.ts'
 import { cellStyle, drawnItems, FOLDED_LIMITS, serializeStored, storedGrid } from '../dashboard/grid/view.ts'
 import { GridEditBar, GridHandle, KEYS_HINT_ID, type CardEditing } from '../dashboard/GridEdit.tsx'
+import { draggedStyle, inOrder, rowMetrics, useGridDrag } from '../dashboard/useGridDrag.ts'
 import {
   applyTileBounds,
   clearTileBounds,
@@ -219,12 +220,6 @@ function Toolbar({
 /** The cards the desktop grid can show, with their sizes and limits. */
 const DESKTOP_SPECS: Specs = Object.fromEntries(cardsFor('desktop').map((id) => [id, GRID_SPECS[id]!]))
 
-/** The grid's row height and gap as drawn, in px (the CSS tokens). */
-function rowMetrics(el: HTMLElement): Pick<Metrics, 'rowHeight' | 'gap'> {
-  const style = getComputedStyle(el)
-  return { rowHeight: Number.parseFloat(style.gridAutoRows) || 0, gap: Number.parseFloat(style.rowGap) || 0 }
-}
-
 const sameRows = (a: Readonly<Record<string, number>>, b: Readonly<Record<string, number>>) =>
   Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((id) => a[id] === b[id])
 
@@ -368,10 +363,36 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
   }
   // A card the hotspot can't show now keeps its slot, drawn nowhere.
   const absent = wide.items.map((i) => i.id).filter((id) => !available.includes(id as CardId))
-  const items = drawnItems(wide, breakpoint, DESKTOP_SPECS, {
+  const drawn = drawnItems(wide, breakpoint, DESKTOP_SPECS, {
     absent,
     folded,
   })
+  // The cards in their stored cells: a fold changes what is drawn, not these.
+  const stored = gridEdit ? drawnItems(wide, 'desktop', DESKTOP_SPECS, { absent }) : []
+  const titleOf = (id: string) => CARDS[id as CardId].title
+  const dragging = useGridDrag({
+    grid,
+    wide,
+    absent,
+    specs: DESKTOP_SPECS,
+    drawn,
+    cells: stored,
+    onDrop: (id, edit) => {
+      if (!edit.changed) return
+      setLayout(edit.layout)
+      tell(editSaid(titleOf(id), edit))
+    },
+    onCancel: (id, item) => tell(t('dashboard.grid.cancelled', { title: titleOf(id), x: item.x + 1, y: item.y + 1 })),
+  })
+  const { now, cancel: cancelDrag } = dragging
+  // A new breakpoint, the end of editing or a layout from the hotspot ends
+  // a drag, as Escape does (#426).
+  useEffect(() => cancelDrag(), [cancelDrag, breakpoint, gridEdit, wide])
+  // While a card is dragged the others take the places a drop would give
+  // them, in the page order they had (`useGridDrag`).
+  const view = now?.edit.layout ?? wide
+  const items = now ? inOrder(drawnItems(view, breakpoint, DESKTOP_SPECS, { absent, folded }), now.order) : drawn
+  const cells = now ? drawnItems(view, 'desktop', DESKTOP_SPECS, { absent }) : stored
   const showable = (wide.hidden as CardId[]).filter((id) => available.includes(id))
   /** One edit of `id`, stored when it changes anything. */
   const apply = (id: CardId, op: EditOp) => {
@@ -392,8 +413,7 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
     const { item } = apply(id, { rows: fitRows(height, metrics, DESKTOP_SPECS[id]!) })
     tell(t('dashboard.grid.fitted', { title: CARDS[id].title, h: item.h }))
   }
-  // The cards in their stored cells: a fold changes what is drawn, not these.
-  const cells = gridEdit ? drawnItems(wide, 'desktop', DESKTOP_SPECS, { absent }) : []
+  const landing = now && items.find((i) => i.id === now.drag.id)
 
   return (
     <>
@@ -423,6 +443,8 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
         className="grid"
         ref={grid}
         data-editing={editing || undefined}
+        data-guides={gridEdit || undefined}
+        data-dragging={now?.drag.kind}
         data-breakpoint={breakpoint}
         style={{ '--grid-columns': COLUMNS[breakpoint] } as CSSProperties}
       >
@@ -451,16 +473,25 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
                 item: cell,
                 step: (d) => tell(editSaid(title, apply(id, d))),
                 can: (d) => editCard(wide, id, d, absent, DESKTOP_SPECS).changed,
+                drag: (kind, e) => {
+                  setPlacing(null)
+                  dragging.begin(kind, id, e)
+                },
               }
             : null
           const step = (dy: -1 | 1) => editCard(wide, id, { dy }, absent, DESKTOP_SPECS)
+          // The dragged card stays over the cell it began in; its
+          // placeholder shows where it lands.
+          const held = now?.drag.id === id ? now : null
+          const from = held && drawn.find((i) => i.id === id)
           return (
             <div
               key={id}
               className={`card-slot slot-${id}`}
               data-card={id}
               data-placing={(edit && placing === id) || undefined}
-              style={cellStyle(item)}
+              data-held={held ? true : undefined}
+              style={held && from ? { ...cellStyle(from), ...draggedStyle(held, DESKTOP_SPECS) } : cellStyle(item)}
             >
               {edit && (
                 <GridEditBar
@@ -487,6 +518,7 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
             </div>
           )
         })}
+        {landing && <div className="grid-placeholder" aria-hidden="true" style={cellStyle(landing)} />}
       </div>
     </>
   )
