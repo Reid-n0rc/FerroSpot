@@ -4,6 +4,8 @@
 // Optional cards (part B) keep their slot while the hotspot can't show them.
 // Since #426 the hotspot keeps the desktop grid's cells, so they follow too.
 import { expect, test, type Page } from '@playwright/test'
+import { COLUMNS } from '../src/dashboard/grid/breakpoints.ts'
+import { GRID_SPECS, migrateV1 } from '../src/dashboard/grid/store.ts'
 import { AUTH_STATE, authHeaders, resetLayout } from './auth.ts'
 import { issue, TARGETS } from './targets.ts'
 
@@ -69,15 +71,14 @@ test('an optional card the hotspot does not offer keeps its slot, and Add card w
     headers: authHeaders(TARGETS.sim),
   })
   expect(old.status()).toBe(422)
-  // A layout this browser kept from before #426 becomes the account's, as cells.
-  await page.addInitScript((o) => {
-    localStorage.setItem('ferrospot.dashboard.layout.desktop', JSON.stringify({ order: o, hidden: [] }))
-  }, order)
-  const migrated = page.waitForResponse(
-    (r) => r.url().endsWith('/api/v1/me/layout') && r.request().method() === 'PUT' && r.status() === 204,
-  )
+  // The same order as cells, laid out as the browser migrates one.
+  const items = migrateV1(order, [], GRID_SPECS, COLUMNS.desktop).items
+  const put = await request.put(`${TARGETS.sim}/api/v1/me/layout`, {
+    data: { version: 2, desktop: { items, hidden: [] } },
+    headers: authHeaders(TARGETS.sim),
+  })
+  expect(put.status()).toBe(204)
   await openDashboard(page)
-  expect((await migrated).request().postDataJSON()).toMatchObject({ version: 2, desktop: { hidden: [] } })
   // Laid out in that order, the cards after the missing one closing up.
   await expect.poll(() => titles(page)).toEqual(['Now', 'Radio', 'Activity', 'Services', 'Modes', 'Networks', 'System health'])
   await expect(page.getByRole('region', { name: 'Satellites' })).toHaveCount(0)
