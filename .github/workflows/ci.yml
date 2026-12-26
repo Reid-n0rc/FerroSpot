@@ -202,6 +202,11 @@ jobs:
             | xargs -0 shellcheck
       - name: Shell script tests
         run: scripts/shell-tests.sh
+      # One file per decision (#814): the index in docs/decisions.md is
+      # current, and no number is taken twice or skipped. The runner's own
+      # Node is enough: the script has no dependencies.
+      - name: Decision records
+        run: node scripts/decisions.mjs --check
       # The Dockerfile's G4KLX_IMAGE pin must name the artifact of the current
       # inputs (#255). A PR fails when that artifact is published but not
       # pinned (run `scripts/g4klx-pin.sh update`); while it is not published
