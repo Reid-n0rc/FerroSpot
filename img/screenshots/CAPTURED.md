@@ -16,11 +16,63 @@ the same arrangement at both widths, the width rule visible),
 `dashboard-narrow-desktop` (1024×768 grown to the page: 8 columns, the wide
 layout scaled) and `dashboard-scroll-desktop` (1440×900, motion allowed: Radio
 set to 8 rows, scrolling inside under its header, with the fade). axe found
-nothing in any of them. **Not shot again:** the other `dashboard-*-desktop*`
-scenes (card states, M17, heartbeat, first start, problems, Satellites,
-`viewer-dashboard-desktop`, `forced-colors-dashboard-desktop`) still show the
-old arrangement around the card they are about; the cards themselves look the
-same.
+nothing in any of them.
+
+Shot again for #426 part B1's review round 1 on 2026-12-25, from builds of the
+branch (`vite build --mode demo`, and `vite build` for the mocked scenes),
+same Playwright image, reduced motion, UTC, demo notice dismissed. The default
+layout changed in that round (Networks and Modes 8 rows, Services 13, taller
+cells on the 8-column grid; a card under 20rem wide puts each status under
+its label, and the Networks pill wraps instead of cutting the reflector's
+name), so the eleven images above were taken again the same way
+(`dashboard-desktop` and `dashboard-desktop-dark` came out byte for byte the
+same: the top 800 px didn't change), and with them **every other desktop
+dashboard scene**, each the way its own entry below describes, now on the
+grid (axe, WCAG 2.x A/AA plus `target-size`, found nothing in any):
+- 1280×800 at 2×, dark and light, the demo's loop at the second named:
+  `dashboard-card-radio-program-desktop-*` (20; scrolled to Radio),
+  `dashboard-networks-auth-failed-desktop-*` (20; BM's snapshot rewritten in
+  the tab to `failed` / `auth`, later `link` events dropped; scrolled to
+  Networks, which holds more than its default cell with the help text and
+  scrolls inside for *Open Networks*), `dashboard-edit-add-card-desktop-*`
+  (20; *Hide Satellites* pressed), `dashboard-edit-unavailable-desktop-*`
+  (20; the demo's `sky_card` rewritten to off in the tab),
+  `dashboard-status-normal-desktop-*` (34), `dashboard-activity-labels-desktop-*`
+  and `dashboard-heartbeat-desktop-*` (115), `dashboard-heartbeat-partial-desktop-*`
+  (20; the snapshot rewritten in the tab to the hotspot's list at its cap of
+  50 calls reaching 15 minutes back, with no per-minute counters),
+  `dashboard-first-start-desktop-*` (`?demo-fresh`, the tab marked as already
+  sent to setup once, #127), `dashboard-first-start-viewer-desktop-*`
+  (`?demo-fresh&demo-viewer`), `dashboard-m17-desktop-*` and
+  `dashboard-m17-networks-desktop-*` (`?demo-m17`, 34; the second scrolled to
+  Networks, Modes and Services).
+- 1280×800 at 2×: `dashboard-satellites-desktop` (dark) and `-light`
+  (scrolled to the card), `dashboard-health-gps-desktop` (dark, System health
+  opened, scrolled to it). At 1×, dark: `viewer-dashboard-desktop`
+  (`?demo-viewer`) and `forced-colors-dashboard-desktop` (`forced-colors:
+  active`, clock 12:00:00Z).
+- **One card alone** (1280×1100 window at 2×; the card is as wide as its
+  cell now, 506 px for a half and 245 px for a quarter, where it was 332 px):
+  `dashboard-card-now-network-desktop-light` (20),
+  `dashboard-radio-sparklines-desktop-{dark,light}` (115), and, with the state
+  put into the demo's snapshot in the tab as in the #634 entry (clock
+  2026-12-24 19:31:00Z, the last attempt at 19:29:00Z),
+  `dashboard-card-networks-dstar-{linked-desktop-light,refused-desktop-dark,no-ref-hosts-desktop-light}`
+  and `dashboard-health-config-dplus-desktop-light`. With D-Star beside DMR
+  and YSF the Networks card holds more rows than its default cell, and System
+  health with that Config text more than its own, so these four were shot in
+  a taller cell (a stored layout: Networks 17 rows, System health 12); in the
+  default cell they scroll inside.
+- **From `vite build` with every `/api` answer mocked** and one stream
+  snapshot: `dashboard-problems-desktop` (the #108 scene; the tab marked as
+  already sent to setup; scrolled to System health, which opens in its cell
+  at the foot of the right half and no longer goes first),
+  `dashboard-card-now-dstar-wrong-rpt1-desktop-light` and
+  `-not-repeater-desktop-dark` (the #633 fixture; Now in a 22-row cell, since
+  the notice is taller than the default one) and
+  `dashboard-card-now-links-mixed-desktop-light` (1×: W0RLM on air on TS2 by
+  RF, TS1 not reported, TGIF's login failed beside BM logged in, YSF linking
+  to FCS00290).
 
 New for #713 part A1 (the short class: one column at natural height, the
 document scrolls; fs-ux's UI criteria lines 1 to 10, 13, 28, 29 and 39) on
