@@ -17,11 +17,17 @@ export const BER_POOR_PCT = 3
 export type BerVerdict = 'good' | 'usable' | 'poor'
 
 // The figure is shown with one decimal; the locale changes only the comma,
-// never the rounding, so an English formatter stands for them all.
-const ONE_DECIMAL = new Intl.NumberFormat('en', { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false })
+// never the rounding, so an English formatter stands for them all. Made at
+// first use, never when this module loads: the dashboard imports the levels,
+// so a formatter built here was built while the app's bundle was evaluated,
+// about 40 ms of the first load's longest task on a low-end phone (#800).
+let oneDecimal: Intl.NumberFormat | undefined
 
 /** `pct` as it reads on screen, one decimal: 0.96 reads 1.0. */
-export const berShown = (pct: number): number => Number(ONE_DECIMAL.format(pct))
+export function berShown(pct: number): number {
+  oneDecimal ??= new Intl.NumberFormat('en', { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false })
+  return Number(oneDecimal.format(pct))
+}
 
 /** The level of a BER, from the figure as shown, so a call that reads
  * *1.0 %* is never called good. */
