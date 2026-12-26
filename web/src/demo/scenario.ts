@@ -43,6 +43,23 @@ export const DEMO_STATION: NonNullable<Snapshot['station']> = {
   },
 }
 
+/** The modes no radio runs yet: their gateways aren't packaged (`capabilities.rs`). */
+export const DEMO_NOT_PACKAGED: NonNullable<Snapshot['capabilities']> = {
+  P25: { status: 'unsupported_by_software', needs: 'p25_gateway' },
+  NXDN: { status: 'unsupported_by_software', needs: 'nxdn_gateway' },
+  POCSAG: { status: 'unsupported_by_software', needs: 'dapnet_gateway' },
+}
+
+/** What the demo's modem can run (#419): protocol 1 firmware lists no modes,
+ * so MMDVM-Host's assumption; nothing runs M17 on an MMDVM modem yet (#421). */
+export const DEMO_CAPABILITIES: NonNullable<Snapshot['capabilities']> = {
+  'D-Star': { status: 'supported', assumed: true },
+  DMR: { status: 'supported', assumed: true },
+  YSF: { status: 'supported', assumed: true },
+  M17: { status: 'unsupported_by_software', needs: 'm17_on_mmdvm' },
+  ...DEMO_NOT_PACKAGED,
+}
+
 /** The demo hotspot's name (#186), made up. */
 export const DEMO_HOST = 'demo-hotspot'
 /** The demo radio's id (#181), made up, in the server's form. */
@@ -220,6 +237,7 @@ export function snapshotAt(nowMs: number): Snapshot {
         },
     radio: DEMO_RADIO,
     modes: { DMR: modeState, YSF: modeState },
+    capabilities: DEMO_CAPABILITIES,
     station: DEMO_STATION,
     dmr_networks: {
       [DMR_NETWORK]: {

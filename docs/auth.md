@@ -70,8 +70,8 @@ the web side is `web/src/auth/` (pages in [ux](ux.md#signing-in)).
   with the new one. A sign-in whose password check began before the change
   finished starts no session (`503` with `Retry-After`; the retry is checked
   against the new password). The log names the user and the client address,
-  never a password or hash. The Settings → Account page that calls it is the
-  second part of #701.
+  never a password or hash. In the web UI it is **Settings → Account →
+  Change password** (docs/ux.md, *Signing in*).
 - **Forgotten password.** Until the recovery code (#204): stop the container,
   delete `accounts.json` in the data volume, start it again; a new setup code
   appears. With a non-loopback `FSP_LISTEN` and no override, the server then
@@ -155,7 +155,9 @@ fitted board's own id, #751); callsigns, talkgroups, frequencies,
 network names and their login states stay. The typed stream sends a viewer no
 `config` (which settings have mistakes), `apply` (what was changed) or `log`
 events; asking for `?topics=log` is `401`. The config's status, and with it
-the health card's *Configuration* row, is for signed-in users.
+the health card's *Configuration* row, is for signed-in users. Link control
+(`GET /api/v1/links`) answers a viewer without the addresses of your own M17
+reflectors (`"own": []`, #740); their names stay in the reflector list.
 
 ## API keys
 
@@ -191,7 +193,7 @@ Scopes are `area:action`. Dangerous scopes are marked ⚠ and are never part of 
 | `backup:create` | Download a backup (secrets encrypted, #12) |
 | ⚠ `backup:restore` | Restore a backup (equal to admin: it replaces everything) |
 | ⚠ `firmware:flash` | Flash modem firmware (#14) |
-| ⚠ `system:update` | Reserved, no endpoint behind it. FerroSpot has no host API (#617, option A): the update check only reports (decision 49), updates arrive through Podman auto-update or a pull (decision 94), and host restart and power-off are not API calls |
+| ⚠ `system:update` | Reserved, no endpoint behind it. FerroSpot has no host API (#617, option A): the update check only reports (decision 49), updates arrive through Podman auto-update or a pull (decision 94), and host restart and power-off are not API calls (decision 125) |
 | ⚠ `auth:manage` | Users, API keys, hub links, security settings, including `[web.tls]` and its `self_signed` switch (whoever controls the certificate controls what browsers and hubs trust) |
 
 `config.*:write` scopes are checked **per changed setting**. The config diff (#40) already says which settings a `PUT` changes, so a key with `config.station:write` can change the callsign but gets `403` for a frequency change in the same request. The response lists every setting it refused.

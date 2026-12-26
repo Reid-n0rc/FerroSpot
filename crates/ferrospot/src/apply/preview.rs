@@ -60,7 +60,7 @@ pub fn preview(text: &str, paths: &Paths) -> Result<Preview, PreviewError> {
         .map_err(|e| PreviewError::Invalid(e.diagnostics(text)))?;
     let candidate = ferrospot_config::load_toml(text)
         .map_err(|e| PreviewError::Invalid(e.diagnostics(text)))?;
-    if let Some(e) = super::check_ysf_startup(&candidate, paths).error {
+    if let Some(e) = super::check_startup_links(&candidate, paths).error {
         return Err(PreviewError::Invalid(
             ferrospot_config::LoadError::Invalid(vec![e]).diagnostics(text),
         ));

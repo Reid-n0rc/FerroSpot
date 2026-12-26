@@ -293,6 +293,15 @@ function stop() {
   store.set(INITIAL)
 }
 
+/** This browser has a new session (a password change, #701), and the server
+ * ends the old one's stream: open it again now on the new session, as a
+ * planned reopen, so no lost-contact banner shows meanwhile. */
+export function reopenStream(): void {
+  if (stream === undefined) return
+  reopening = store.get().feed.stream === 'open'
+  stream.reopen()
+}
+
 /** The Activity page needs the whole last hour of calls: reopen the stream
  * with the `history` topic, once (#234). The page goes on showing what it
  * has meanwhile; the fresh snapshot brings the rest. */

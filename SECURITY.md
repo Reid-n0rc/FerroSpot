@@ -50,6 +50,24 @@ Every request that changes something also needs the session's CSRF token, and
 the session cookie is `SameSite=Strict`. Failed logins are rate-limited per
 address and per account.
 
+## What an auto-updating hotspot trusts
+
+With `podman-auto-update.timer` on, the quadlet pulls whatever
+`ghcr.io/gx1400/ferrospot:main` points to, within a day, and restarts into it
+(decision 94). That image has the modem and host networking, so it decides
+what the station transmits. Today the hotspot trusts:
+
+- the review and CI that every merge to `main` goes through;
+- GitHub's registry account for `gx1400/ferrospot`: the hotspot doesn't yet
+  check who built an image, only that it starts healthy (a failed start rolls
+  back);
+- that `main` works on air: there is no release channel between a merge and
+  every hotspot that follows `main`.
+
+Signed images with a host policy that requires the signature, and a release
+channel that moves only on purpose, are planned (decision 126, #568). Until
+then, pin a digest in a drop-in if you don't want a hotspot to follow `main`.
+
 ## Design rules
 
 - The container runs as a non-root user under a rootless engine; no

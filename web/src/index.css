@@ -520,20 +520,34 @@
   padding-top: var(--space-2);
 }
 
+/* At large text the dots give way so Previous and Next stay on the screen
+ * (#787): each narrows to a 24 px target, and past that the row scrolls
+ * inside its own box. */
 .pager-dots {
   display: flex;
   gap: var(--space-1);
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.pager-dots::-webkit-scrollbar {
+  display: none;
 }
 
 /* Each dot has a 44 px target around a small visible dot. */
 .pager-dots button {
+  flex: 0 1 auto;
   width: var(--target-fine);
+  min-width: 24px;
   height: var(--target-touch);
   padding: 0;
   border: 0;
   background: none;
   cursor: pointer;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
 }
 
@@ -549,6 +563,7 @@
 
 .pager-dots button[aria-selected='true']::after {
   width: 1.5rem;
+  max-width: 100%;
   background: var(--accent);
 }
 

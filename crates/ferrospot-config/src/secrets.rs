@@ -575,6 +575,7 @@ mod tests {
         assert_eq!(
             shown,
             [
+                "aprs.passcode",
                 "dmr.networks.[].api_key",
                 "dmr.networks.[].password",
                 "mqtt.password"

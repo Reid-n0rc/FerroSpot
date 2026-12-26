@@ -99,6 +99,7 @@ export function Field({ spec, path, editor, errors, entry, fresh }: FieldProps) 
   const dflt = m.default !== undefined ? `${id}-default` : undefined
   const Warning = spec.warning
   const warn = Warning && `${id}-warn`
+  const After = spec.after
   const describedBy = [unit, hint, tipLine, warned, warn, was, dflt, err].filter(Boolean).join(' ') || undefined
   const props: ControlProps = { id, spec, path, setting, value, describedBy, invalid: shown.length > 0, onLeave: () => setLeft(true), editor }
   let control: ReactNode
@@ -176,6 +177,7 @@ export function Field({ spec, path, editor, errors, entry, fresh }: FieldProps) 
           <span>{shown.join(' ')}</span>
         </span>
       )}
+      {After && <After editor={editor} />}
     </div>
   )
 }
@@ -426,9 +428,14 @@ function Slots(p: ControlProps & { label: string }) {
 
 /** A section's heading, `h2` unless the page says otherwise
  * (`HeadingLevel`); `sub` for a list entry's, one deeper. */
-export function SectionHeading({ id, sub, children }: { id?: string; sub?: boolean; children: ReactNode }) {
+export function SectionHeading({ id, sub, anchor, children }: { id?: string; sub?: boolean; anchor?: string; children: ReactNode }) {
   const H = `h${useContext(HeadingLevel) + (sub ? 1 : 0)}` as 'h2'
-  return <H id={id}>{children}</H>
+  // A section a link can point at takes focus on its heading (#447).
+  return (
+    <H id={id} data-anchor={anchor} tabIndex={anchor ? -1 : undefined}>
+      {children}
+    </H>
+  )
 }
 
 /** The generic section: its fields, in order. */
@@ -439,15 +446,15 @@ export function Section({ section, editor, errors }: SectionProps) {
     <Field key={f.path} spec={f} path={f.path.split('.')} editor={editor} errors={errors} />
   ))
   return (
-    <SectionFrame title={section.title} intro={section.intro} tip={section.tip} details={section.details}>
+    <SectionFrame title={section.title} intro={section.intro} tip={section.tip} details={section.details} anchor={section.anchor}>
       {fields}
     </SectionFrame>
   )
 }
 
-type FrameProps = Pick<SectionSpec, 'title' | 'intro' | 'tip' | 'details'> & { children: ReactNode }
+type FrameProps = Pick<SectionSpec, 'title' | 'intro' | 'tip' | 'details' | 'anchor'> & { children: ReactNode }
 
-export function SectionFrame({ title, intro, tip, details, children }: FrameProps) {
+export function SectionFrame({ title, intro, tip, details, anchor, children }: FrameProps) {
   const id = useId()
   const [{ help }] = useDisplayPrefs()
   const more = details && (
@@ -470,15 +477,20 @@ export function SectionFrame({ title, intro, tip, details, children }: FrameProp
     )
   }
   const inline = tip && help === 'detailed'
+  const heading = (
+    <SectionHeading id={id} anchor={anchor}>
+      {t(title)}
+    </SectionHeading>
+  )
   return (
     <section className="cfg-section" aria-labelledby={id}>
       {tip && !inline ? (
         <div className="cfg-label-row">
-          <SectionHeading id={id}>{t(title)}</SectionHeading>
+          {heading}
           <Toggletip label={t(title)} text={t(tip)} />
         </div>
       ) : (
-        <SectionHeading id={id}>{t(title)}</SectionHeading>
+        heading
       )}
       {intro && <p className="detail">{t(intro)}</p>}
       {inline && <p className="detail">{t(tip)}</p>}

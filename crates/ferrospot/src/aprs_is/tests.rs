@@ -9,7 +9,7 @@ use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::{mpsc, watch};
 use tokio::time::{Instant, timeout};
 
-use super::{DEV_TOCALL, MAX_LINE, Settings, Timing, doubled, packet_ok, run};
+use super::{DEV_TOCALL, MAX_LINE, Settings, Timing, doubled, packet_ok, printable, run, verified};
 
 const WAIT: Duration = Duration::from_secs(5);
 const LOGRESP: &[u8] = b"# logresp N0CALL verified, server FAKE\r\n";
@@ -159,7 +159,8 @@ async fn sends_valid_packets_after_a_verified_login() {
     assert_eq!(conn.line().await.unwrap(), "N0CALL>APZFSP,TCPIP*:>test\r\n");
 }
 
-/// Part 1 logs in with `pass -1`: packets go nowhere, keepalives still do.
+/// Without a passcode it logs in with `pass -1`: packets go nowhere,
+/// keepalives still do.
 #[tokio::test]
 async fn receive_only_sends_only_keepalives() {
     let mut t = timing();
@@ -331,5 +332,87 @@ async fn logs_in_over_tls_with_the_server_certificate_checked() {
         timeout(Duration::from_millis(500), login_rx.recv())
             .await
             .is_err()
+    );
+}
+
+/// The passcode never shows in `{:?}` (fs-qa on #561).
+#[test]
+fn debug_leaves_the_passcode_out() {
+    let mut s = settings(14580);
+    let debug = format!("{s:?}");
+    assert!(!debug.contains("13023"), "{debug}");
+    assert!(debug.contains("passcode: Some(\"[redacted]\")"), "{debug}");
+    assert!(
+        debug.contains("N0CALL") && debug.contains("127.0.0.1"),
+        "{debug}"
+    );
+    s.passcode = None;
+    assert!(format!("{s:?}").contains("passcode: None"));
+}
+
+#[test]
+fn settings_take_the_passcode_from_the_config() {
+    let example = include_str!("../../../../examples/ferrospot.toml");
+    let mut config = ferrospot_config::load_toml(example).unwrap();
+    config.aprs.enabled = true;
+    config.aprs.passcode = Some("13023".into());
+    let s = Settings::from_config(&config).unwrap();
+    assert_eq!(s.passcode, Some(13023));
+    assert!(
+        s.login_line()
+            .starts_with(&format!("user {} pass 13023 vers ", s.callsign))
+    );
+}
+
+#[test]
+fn server_text_is_cleaned_for_the_log() {
+    assert_eq!(
+        printable("N0CALL verified, server T2FAKE"),
+        "N0CALL verified, server T2FAKE"
+    );
+    assert_eq!(
+        printable("N0CALL \x1b[2Jverified\x07\0"),
+        "N0CALL ?[2Jverified??"
+    );
+    assert_eq!(printable(&"x".repeat(500)).len(), 120);
+}
+
+#[test]
+fn only_a_verified_logresp_counts() {
+    assert!(verified("N0CALL verified, server T2FAKE"));
+    assert!(verified("N0CALL verified"));
+    for no in [
+        "N0CALL unverified, server T2FAKE",
+        "verified",
+        "",
+        "N0CALL unverified, server verified",
+    ] {
+        assert!(!verified(no), "{no}");
+    }
+}
+
+/// A passcode the server doesn't verify sends no packet: nothing of it
+/// would reach APRS-IS.
+#[tokio::test]
+async fn an_unverified_login_sends_no_packet() {
+    let mut t = timing();
+    t.idle = WAIT;
+    let (listener, _config, packets) = client(Some(13023), t).await;
+    let mut conn = Conn::accept(&listener).await;
+    assert!(conn.line().await.unwrap().contains(" pass 13023 "));
+    conn.writer
+        .write_all(b"# logresp N0CALL unverified, server FAKE\x1b[2J\r\n")
+        .await
+        .unwrap();
+    packets
+        .send("N0CALL>APZFSP,TCPIP*:>test".into())
+        .await
+        .unwrap();
+    let mut line = String::new();
+    assert!(
+        timeout(Duration::from_millis(300), conn.lines.read_line(&mut line))
+            .await
+            .is_err(),
+        "it sent {line:?}"
     );
 }

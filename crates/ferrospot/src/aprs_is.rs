@@ -8,9 +8,14 @@
 //! server has sent nothing (APRS-IS servers send a comment every 20 s or
 //! so). Lost connections are tried again after 5 s, doubling to 5 min.
 //!
-//! Until the passcode setting exists (#236 part 2) it logs in receive-only
-//! (`pass -1`), and every packet handed to it is dropped, so the only lines
-//! it sends are the login line and keepalive comments.
+//! Without `[aprs] passcode` it logs in receive-only (`pass -1`), and every
+//! packet handed to it is dropped, so the only lines it sends are the login
+//! line and keepalive comments. The same holds after a login the server
+//! didn't verify. Nothing hands it packets yet: the station beacon is the
+//! next part of #236.
+//!
+//! The passcode is a secret: it is in the login line and nowhere else, and
+//! neither is ever logged ([`Settings`]' `Debug` leaves it out).
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -34,7 +39,7 @@ mod tests;
 /// "Experimental" entry of `tocalls.yaml` matches it (checked 2026-12-21).
 #[cfg_attr(
     not(test),
-    expect(dead_code, reason = "the station beacon (#236 part 2) sends to it")
+    expect(dead_code, reason = "the station beacon (#236 part 2b) sends to it")
 )]
 pub const DEV_TOCALL: &str = "APZFSP";
 
@@ -45,8 +50,11 @@ pub const MAX_LINE: usize = 510;
 /// Packets waiting to be sent; more wait for room.
 const OUTBOUND_QUEUE: usize = 16;
 
+/// Longest part of a server's line that is logged.
+const LOG_CHARS: usize = 120;
+
 /// What the client connects with, from `[aprs]` and `[station]`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Settings {
     pub callsign: String,
     /// `None`: a receive-only login (`pass -1`), which sends no packets.
@@ -60,14 +68,28 @@ pub struct Settings {
     pub ca_file: Option<PathBuf>,
 }
 
+/// The passcode is a secret: `{:?}` says only whether there is one.
+impl std::fmt::Debug for Settings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Settings")
+            .field("callsign", &self.callsign)
+            .field("passcode", &self.passcode.map(|_| "[redacted]"))
+            .field("server", &self.server)
+            .field("port", &self.port)
+            .field("tls", &self.tls)
+            .field("filter", &self.filter)
+            .field("ca_file", &self.ca_file)
+            .finish()
+    }
+}
+
 impl Settings {
-    /// `None` while `[aprs]` is off. Receive-only until the passcode
-    /// setting (#236 part 2).
+    /// `None` while `[aprs]` is off. Receive-only without a passcode.
     pub fn from_config(config: &Config) -> Option<Self> {
         let aprs = &config.aprs;
         aprs.enabled.then(|| Self {
             callsign: config.station.callsign.clone(),
-            passcode: None,
+            passcode: aprs.passcode_number(),
             server: aprs.server.clone(),
             port: aprs.port,
             tls: aprs.tls,
@@ -140,9 +162,29 @@ pub fn packet_ok(line: &str) -> bool {
         && line.bytes().all(|b| b >= b' ' && b != 0x7f)
 }
 
+/// What a server's line says, fit for the log: control characters (a
+/// terminal's escape sequences among them) replaced, and not too long.
+pub fn printable(line: &str) -> String {
+    line.chars()
+        .take(LOG_CHARS)
+        .map(|c| if c.is_control() { '?' } else { c })
+        .collect()
+}
+
+/// Whether a `# logresp` line (after those words) says the server verified
+/// the login: `<call> verified, server <name>`. Anything else, `unverified`
+/// included, sends nothing.
+pub fn verified(logresp: &str) -> bool {
+    logresp
+        .split_whitespace()
+        .nth(1)
+        .map(|w| w.trim_end_matches(','))
+        == Some("verified")
+}
+
 /// Start the client: idle until `[aprs] enabled`.
 pub fn start(state: &crate::app::State) {
-    // The station beacon (#236 part 2) will take the sender.
+    // The station beacon (#236 part 2b) will take the sender.
     let (_packets, outbound) = mpsc::channel(OUTBOUND_QUEUE);
     tokio::spawn(run(state.aprs.subscribe(), outbound, Timing::default()));
 }
@@ -242,10 +284,19 @@ where
     })
     .await
     .map_err(|_| "no login reply".to_owned())??;
-    // `<call> verified|unverified, server <name>`: unverified logins send
-    // nothing that reaches APRS-IS.
-    let msg = format!("APRS-IS logged in at {}: {logresp}", s.server);
+    // `<call> verified|unverified, server <name>`: an unverified login
+    // sends nothing, as nothing of it would reach APRS-IS. The server's
+    // words are cleaned before they are logged.
+    let may_send = s.passcode.is_some() && verified(&logresp);
+    let msg = format!("APRS-IS logged in at {}: {}", s.server, printable(&logresp));
     tracing::info!("{msg}");
+    if s.passcode.is_some() && !may_send {
+        let msg = format!(
+            "APRS-IS at {} did not verify the login for {}: check the passcode. Nothing is sent",
+            s.server, s.callsign
+        );
+        tracing::warn!("{msg}");
+    }
     let mut heard = Instant::now();
     let mut said = Instant::now();
     let mut open = true;
@@ -257,7 +308,7 @@ where
             }
             packet = outbound.recv(), if open => match packet {
                 None => open = false,
-                Some(p) if s.passcode.is_none() => {
+                Some(p) if !may_send => {
                     tracing::debug!(len = p.len(), "receive-only APRS-IS login: packet dropped");
                 }
                 Some(p) if !packet_ok(&p) => {

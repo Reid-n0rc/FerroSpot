@@ -25,7 +25,9 @@ import GpsTest from '../gps/GpsTest.tsx'
 import HostfilesCredit from './HostfilesCredit.tsx'
 import HostfileSection from './hostfiles/HostfileSection.tsx'
 import { HOSTFILE_FIELDS } from './hostfiles/rows.ts'
+import { CantRunWarning } from './RadioModes.tsx'
 import StationIdWarning from './StationIdWarning.tsx'
+import { StationDmrFix } from './DmrFix.tsx'
 import FrequencySection from './radio/FrequencySection.tsx'
 import StartupSection from './ysf/StartupSection.tsx'
 import ScreenSection from './screen/ScreenSection.tsx'
@@ -70,6 +72,8 @@ export interface FieldSpec {
   keepEmpty?: boolean
   /** A warning of its own under the help, e.g. RadioID's word on a DMR ID. */
   warning?: ComponentType<import('./Fields.tsx').WarningProps>
+  /** A block of its own under the field's error, e.g. the DMR ID fix. */
+  after?: ComponentType<{ editor: import('./store.ts').Editor }>
   /** Shown only while this holds, e.g. beacon timing only for timed beacons. */
   when?: (doc: Doc, entry?: Doc) => boolean
   autoComplete?: string
@@ -94,6 +98,9 @@ export const MODE_NAMES: Readonly<Record<Mode, string>> = { dmr: 'DMR', ysf: 'YS
 export interface SectionSpec {
   /** Shown only while this mode is on (see the top). */
   mode?: Mode
+  /** The section that holds this mode's switch (Modes): left out while the
+   * radio can't run the mode and it is off (#724, modeSupport.ts). */
+  radioMode?: import('./modeSupport.ts').RadioMode
   title?: Key
   intro?: Key
   /** Background behind the heading's (i), as a field's `tip`; needs a title. */
@@ -107,6 +114,9 @@ export interface SectionSpec {
   /** Shown only while this holds, e.g. calibration only for a radio that
    * has some; hiding never touches the values. */
   when?: (doc: Doc) => boolean
+  /** A name a link can bring the section into view by: `?section=<anchor>`
+   * focuses its heading (#447). */
+  anchor?: string
 }
 
 /** An editable list of tables, e.g. the DMR networks. */
@@ -146,7 +156,7 @@ export const PAGES: readonly PageSpec[] = [
         title: 'settings.station.identityTitle',
         fields: [
           { path: 'station.callsign', label: 'settings.station.callsign', mono: true, autoComplete: 'off' },
-          { path: 'station.dmr_id', label: 'settings.station.dmrId', tip: 'settings.station.dmrIdTip', mono: true, warning: StationIdWarning },
+          { path: 'station.dmr_id', label: 'settings.station.dmrId', tip: 'settings.station.dmrIdTip', mono: true, warning: StationIdWarning, after: StationDmrFix },
           { path: 'station.description', label: 'settings.station.description', tip: 'settings.station.descriptionTip' },
           { path: 'station.url', label: 'settings.station.url', tip: 'settings.station.urlTip', mono: true },
         ],
@@ -244,6 +254,8 @@ export const PAGES: readonly PageSpec[] = [
           summary: 'settings.radio.calibrationHow',
           paragraphs: ['settings.radio.calibrationWhen', 'settings.radio.calibrationSteps', 'settings.radio.calibrationFields', 'settings.radio.calibrationExact'],
         },
+        // A parrot call with a poor BER links here (#447).
+        anchor: 'calibration',
         when: (doc) => isTable(doc.modem) && doc.modem.kind !== 'null',
         fields: [
           { path: 'modem.rx_offset_hz', label: 'settings.radio.rxOffset', unit: 'settings.unit.hz' },
@@ -258,8 +270,9 @@ export const PAGES: readonly PageSpec[] = [
     sections: [
       {
         title: 'settings.modes.dmrTitle',
+        radioMode: 'dmr',
         fields: [
-          { path: 'dmr.enabled', label: 'settings.modes.dmr' },
+          { path: 'dmr.enabled', label: 'settings.modes.dmr', warning: CantRunWarning },
           { path: 'dmr.color_code', label: 'settings.modes.colorCode', help: 'settings.modes.colorCodeHelp', when: on('dmr.enabled') },
           {
             path: 'dmr.beacons.mode',
@@ -274,8 +287,9 @@ export const PAGES: readonly PageSpec[] = [
       },
       {
         title: 'settings.modes.ysfTitle',
+        radioMode: 'ysf',
         fields: [
-          { path: 'ysf.enabled', label: 'settings.modes.ysf' },
+          { path: 'ysf.enabled', label: 'settings.modes.ysf', warning: CantRunWarning },
           { path: 'ysf.suffix', label: 'settings.modes.suffix', help: 'settings.modes.suffixHelp', mono: true, when: on('ysf.enabled') },
           { path: 'ysf.inactivity_timeout_min', label: 'settings.modes.inactivity', help: 'settings.modes.inactivityHelp', tip: 'settings.modes.inactivityTip', unit: 'settings.unit.min', when: on('ysf.enabled') },
           { path: 'ysf.revert', label: 'settings.modes.revert', when: on('ysf.enabled') },
@@ -483,6 +497,7 @@ export const PAGE_WORDS: Readonly<Record<string, { title: Key; summary: Key }>> 
   advanced: { title: 'settings.page.advanced', summary: 'settings.page.advancedSummary' },
   security: { title: 'settings.page.security', summary: 'settings.page.securitySummary' },
   gps: { title: 'settings.page.gps', summary: 'settings.page.gpsSummary' },
+  account: { title: 'settings.page.account', summary: 'settings.page.accountSummary' },
 }
 
 /** Settings pages built on this engine (routes.ts). */

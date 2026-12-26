@@ -504,6 +504,16 @@ function Pager({
     const top = el.getBoundingClientRect().top
     if (top < bar) window.scrollTo({ top: window.scrollY + top - bar, behavior: reducedMotion() ? 'auto' : 'smooth' })
   }, [cur, short])
+  // At large text the dots scroll inside their row (#787): the shown page's
+  // dot moves to the row's middle, so it never hides past an edge.
+  useEffect(() => {
+    const dot = tabs.current[cur]
+    const row = dot?.parentElement
+    if (!dot || !row || row.scrollWidth <= row.clientWidth) return
+    const d = dot.getBoundingClientRect()
+    const r = row.getBoundingClientRect()
+    row.scrollLeft += d.left + d.width / 2 - (r.left + r.width / 2)
+  }, [cur])
   const onScroll = () => {
     const el = track.current
     if (!el || el.clientWidth === 0) return

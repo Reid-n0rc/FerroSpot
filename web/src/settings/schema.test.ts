@@ -104,7 +104,7 @@ describe('the settings pages', () => {
   })
 
   it('are the built settings pages of the route table, with its words', () => {
-    expect([...BUILT_SETTINGS].sort()).toEqual([...ENGINE_PAGES, 'security'].sort())
+    expect([...BUILT_SETTINGS].sort()).toEqual([...ENGINE_PAGES, 'security', 'account'].sort())
     expect(Object.keys(PAGE_WORDS)).toEqual(SETTINGS_PAGES.map((p) => p.page))
     for (const p of SETTINGS_PAGES) {
       expect(t(PAGE_WORDS[p.page]!.title)).toBe(p.title)

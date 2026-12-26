@@ -1,0 +1,115 @@
+[station]
+callsign = "N0CALL"
+dmr_id = 1234567
+duplex = false
+location = "Springfield"
+description = "Test hotspot"
+url = "https://example.org/n0call"
+latitude = 39.0997
+longitude = -94.5786
+height_m = 0
+
+[station.cw_id]
+enabled = true
+interval_min = 10
+callsign = "N0CALL"
+
+[modem]
+kind = "serial"
+port = "/dev/ttyAMA0"
+speed = 115200
+rx_offset_hz = -150
+tx_offset_hz = 200
+
+[rf]
+rx_frequency_hz = 438800000
+tx_frequency_hz = 438800000
+offset = "custom"
+band_check = "enforce"
+
+[dmr]
+enabled = true
+color_code = 1
+networks = []
+brandmeister_api = "https://api.brandmeister.network/v2"
+
+[dmr.beacons]
+mode = "off"
+interval_s = 60
+duration_s = 3
+
+[ysf]
+enabled = true
+suffix = "RPT"
+inactivity_timeout_min = 10
+revert = false
+wires_x_passthrough = false
+
+[dstar]
+enabled = true
+module = "B"
+reconnect = "never"
+language = "english_uk"
+dplus = false
+ack_reply = true
+
+[dstar.ircddb]
+enabled = false
+server = "ircv4.openquad.net"
+
+[m17]
+enabled = false
+announce_links = true
+
+[mqtt]
+mode = "embedded"
+
+[hostfiles.dmr_ids]
+enabled = true
+url = "https://radioid.net/static/user.csv"
+
+[hostfiles.talkgroups]
+enabled = true
+url = "https://api.brandmeister.network/v2/talkgroup"
+
+[display]
+type = "none"
+
+[auth]
+anonymous_view = true
+
+[web]
+trusted_proxies = []
+forwarded_headers = "x-forwarded"
+lookup = "qrz"
+
+[web.tls]
+self_signed = false
+port = 8443
+redirect_http = false
+extra_names = []
+
+[updates]
+check_daily = false
+url = "https://api.github.com/repos/gx1400/FerroSpot"
+
+[gps]
+enabled = false
+host = ""
+port = 2947
+device = ""
+use_location = true
+min_fix = "3d"
+location_precision = "grid6"
+sky_card = false
+
+[metrics]
+enabled = false
+allow = []
+
+[aprs]
+enabled = false
+server = "rotate.aprs2.net"
+port = 14580
+tls = false
+filter = ""

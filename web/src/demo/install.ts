@@ -8,9 +8,10 @@ import { demoLinksResponse, withDemoLinks } from './links.ts'
 import { STREAM_URL, type Call, type Snapshot } from '../feed.ts'
 import { DASHBOARD_HISTORY_CALLS } from '../decode.ts'
 import { demoGps, demoGpsProbe, demoGpsSettings, GPS_EVERY_MS } from './gps.ts'
-import { demoConfigResponse, demoDropSecrets } from './config.ts'
+import { demoConfigResponse, demoDropSecrets, setDemoM17Config } from './config.ts'
 import { demoLogHistory, demoLogsBetween } from './logs.ts'
 import { demoModemPorts, demoModemProbe } from './modem.ts'
+import { setDemoParrot, withDemoParrot } from './parrot.ts'
 import { demoReflectors } from './reflectors.ts'
 import { demoDstarList, setDemoDstarVariant } from './dstarLinks.ts'
 import { demoRestartResponse, demoRestartWaits } from './restart.ts'
@@ -19,6 +20,7 @@ import { demoM17Request, setDemoM17Variant, withDemoM17Link } from './m17Links.t
 import { DEMO_RADIO_ID, hourAt, snapshotAt, waitsAt } from './scenario.ts'
 import { demoSystem } from './system.ts'
 import { decodeSetupDraft, type SetupDraft } from '../setup/api.ts'
+import { PASSWORD_PATH, ruleBreak, type RuleBreak } from '../auth/password.ts'
 import './demo.css'
 
 /** The setup's draft (`setupDraftPath` in setup/api.ts). */
@@ -72,6 +74,29 @@ let demoSetupDraft: unknown = null
 
 export function resetDemoSetupDraft(): void {
   demoSetupDraft = null
+}
+
+/** The server's words for a new password it refuses (`check_new_password`). */
+const RULE_REPLY: Record<RuleBreak, string> = {
+  short: 'The password must be at least 12 characters long.',
+  long: 'The password must be at most 256 bytes long.',
+  control: 'The password must not contain control characters.',
+}
+
+/** Settings → Account (#701): the new password is checked as the hotspot
+ * checks it, then taken; nothing is stored, since any password signs in to
+ * the demo, and this tab stays signed in. */
+function demoPasswordChange(body: string | undefined): Response {
+  if (demoAuth !== 'signed-in') return json({ error: 'Sign in first.' }, 401)
+  let next: unknown
+  try {
+    next = (JSON.parse(body ?? '') as { new_password?: unknown }).new_password
+  } catch {
+    // Not JSON: refused below.
+  }
+  if (typeof next !== 'string') return json({ error: 'Send the current and the new password.' }, 400)
+  const broken = ruleBreak(next)
+  return broken ? json({ error: RULE_REPLY[broken] }, 422) : new Response(null, { status: 204 })
 }
 
 function demoSession(): Response {
@@ -134,7 +159,9 @@ function withDemoOff(s: Snapshot): Snapshot {
  * without the config's station facts on first start. */
 export function demoSnapshot(now: number): Snapshot {
   const scripted = withDemoOff(
-    demoHotspot === 'm17' ? withDemoM17Link(m17SnapshotAt(now), now) : withDemoLinks(snapshotAt(now), now),
+    demoHotspot === 'm17'
+      ? withDemoM17Link(m17SnapshotAt(now), now)
+      : withDemoParrot(withDemoLinks(snapshotAt(now), now), now),
   )
   const { station: _station, ...unconfigured } = scripted
   const s: Snapshot = demoFresh ? unconfigured : scripted
@@ -322,6 +349,7 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
     demoAuth = 'signed-in'
     return demoSession()
   }
+  if (m === 'POST' && path === PASSWORD_PATH) return demoPasswordChange(body)
   if (m === 'POST' && path === '/api/v1/auth/logout') {
     demoAuth = 'signed-out'
     return new Response(null, { status: 204 })
@@ -630,9 +658,11 @@ export function installDemo() {
   if (params.has('demo-m17')) {
     setDemoHotspot('m17')
     setDemoM17Variant(params.get('demo-m17'))
+    setDemoM17Config(params.get('demo-m17') === 'old-config')
   }
   if (params.has('demo-dstar')) setDemoDstarVariant(params.get('demo-dstar'))
   if (params.has('demo-fresh')) setDemoFresh(true)
+  if (params.has('demo-parrot')) setDemoParrot(params.get('demo-parrot'))
   if (params.has('demo-off')) setDemoOff((params.get('demo-off') ?? '').split(',').filter(Boolean))
   const realFetch = window.fetch.bind(window)
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {

@@ -86,6 +86,8 @@ import { networkLoginPath } from '../settings/loginLink.ts'
 import ChangeReflector from '../links/ChangeReflector.tsx'
 import ProgramRadioButton from '../program/ProgramRadioButton.tsx'
 import { RETURN_TRAFFIC_HELP, withNoReply } from './parrotReply.ts'
+// The BER levels live in ber.ts with the parrot verdict's (#447).
+import { BER_HIGH_PCT } from '../ber.ts'
 import { DSTAR_HELP, type DstarHelp } from '../dstarStatus.ts'
 
 /** `text` with `name` (a reflector, #634) kept out of translation. */
@@ -474,6 +476,7 @@ export function ActivityCard({
           <CallDetail
             call={calls.find((c) => c.started === open.started && c.from === open.from) ?? open}
             live={live}
+            onLeave={close}
           />
         </Sheet>
       )}
@@ -618,11 +621,6 @@ export const ModesCard = memo(function ModesCard({
 
 const fmtDbm = (n: number) => `${fixed(n, 0).replace('-', '\u2212')} dBm`
 const fmtPct = (n: number) => `${fixed(n, 1)} %`
-
-/** BER from here up is poor: the Calibration help's "below 1 % BER is good"
- * (settings.radio.calibrationIntro). RSSI has no such level: what is good
- * depends on the radio and the antenna, so its line has none (#130). */
-export const BER_HIGH_PCT = 1
 
 /** Which readings a trend line shows; ticks on its own, like the rows. */
 function SparkRange({ count, oldest }: { count: number; oldest: string }) {

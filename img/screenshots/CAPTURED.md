@@ -20,6 +20,59 @@ from the on-air timer, which follows the moment of capture, so the images
 are kept. Measured in that build: the Now card whole in one column (468, 462
 and 522 px tall), the bar 48 px, nothing sideways.
 
+Taken for #490 part C (the DMR ID fix's confirm block) on 2026-12-25 from
+`vite build --mode demo` of the branch on `main` @ `7579b4e7`, Playwright 1.66
+(Chromium, the pinned image), reduced motion, 2× pixels, demo clock as it ran.
+The demo's config API now answers a 9-digit station ID as the hotspot does
+(a refused draft with a `fix`, made with `?fix=dmr_id`). New, each with
+`123456701` typed in Settings → Station's *DMR ID* (the demo's BM network logs
+in as `123456701`): `settings-station-dmrfix-mobile` and `-mobile-dark`
+(390×844, *Keep my current IDs* checked, rows stacked), `-desktop-dark`
+(1280×800, Keep), `-desktop` and `-800x480` (*Use the suggested IDs* chosen,
+three columns), `settings-review-dmrfix-desktop` (the review with that
+choice: one *BM: Login ID* row) and `settings-dmrfix-applied-mobile` (the
+result line *DMR ID set to 1234567; BM login ID set to 123456701. Applied. …*).
+axe (WCAG 2.x A/AA plus `target-size`) found nothing in any of these states.
+At 320 px nothing scrolls sideways, the radio labels are 44 px tall, and
+ArrowDown moves from Keep to Use. No other screenshot was retaken: the block
+shows only while the hotspot proposes a fix. The import preview's screenshots
+(criteria lines 23–26) belong to #501's PR.
+
+Taken for #701 part B (Settings → Account → Change password, fs-ux's UI
+criteria) on 2026-12-24 from the PR's CI image (`image-amd64` of 14ce5128) in
+simulator mode, signed in as `admin` through first-run setup with a random
+password, Playwright 1.66 (Chromium, the pinned image, `--disable-dev-shm-usage`),
+reduced motion, Help text Brief unless named. Desktop 1280×800 at 2×; the new
+phone shots 360×640 touch at 2× (the criteria's size); the list shots 390×844
+touch at 2× as before. New: `settings-account-desktop-light`,
+`settings-account-mobile-dark` (empty form), `settings-account-tip-mobile-light`
+(New password's (i) tapped open), `settings-account-detailed-desktop-dark` (Help
+text Detailed: the rules under the field, no (i)),
+`settings-account-errors-mobile-light` (too short and the mismatch after
+leaving each field), `settings-account-wrong-current-desktop-light` (the real
+server's `403`: the field emptied and focused, still on Settings),
+`settings-account-rate-limited-mobile-dark` (a `429` with `Retry-After: 300`
+answered by the test, since the real limit takes many failures; the clock time
+is the container's UTC), `settings-account-changed-desktop-dark` (a real
+change; the live stream back on the new session). Retaken:
+`settings-list-release-{desktop,mobile}-{light,dark}` (Account listed last).
+axe (WCAG 2.x A/AA plus `target-size`) found nothing on any of them; at
+320 px with 200 % text there is no sideways scroll, and the phone button is
+44 px tall.
+
+Taken for #740 part C (the *Yours* tag in the M17 picker) on 2026-12-25 from
+`vite build --mode demo` of the branch on `main` @ `68305ba8`, same set-up as
+the entries below (Playwright 1.66, Chromium, reduced motion, 2× pixels, clock
+2026-12-19 12:02:30Z, light). New: `links-browse-yours-desktop` (1280×800) and
+`links-browse-yours-mobile` (390×844): `?demo-m17`, signed in, with two made-up
+entries of its own saved through the demo's config API (`M17-ABC`, which only
+the entries have, and `M17-USA`, which replaces a downloaded one), `m17-` typed
+in *Find an M17 reflector*. `links-not-listed-add-own-mobile` (390×844): the
+same hotspot, `m17-sec` typed and Enter pressed. axe (WCAG 2.x A/AA plus
+`target-size`) found nothing in the M17 tile in these states or with a match
+of yours chosen, light or dark. No other screenshot was retaken: no other
+state of the panel changes.
+
 Taken for #740 part B3 (the box's lines in *Review changes*) on 2026-12-25
 from `vite build --mode demo` of the branch on `main` @ `2dea2150`, same
 set-up as the entries below (Playwright 1.66, Chromium, reduced motion, 2×
@@ -97,6 +150,26 @@ own* yet: that text comes with the box in the next part. axe (WCAG 2.x A/AA
 plus `target-size`) found nothing with the rows closed or one open, light and
 dark.
 
+Added for #447 (the parrot call's BER verdict, fs-ux's UI criteria) on
+2026-12-23 from `vite build --mode demo` of the branch on `main` @
+`f303d74b`, Playwright 1.66 (Chromium, the pinned image,
+`--disable-dev-shm-usage`), reduced motion, 2× pixels, clock 2026-12-19
+12:02:30Z, the new `?demo-parrot=` switch: `networks-parrot-good-desktop-light`
+(1280 px, stretched to the page's height like `networks-desktop`: *Good: 0.4 %*,
+the echo back), `networks-parrot-poor-desktop-dark` (1280×800, signed in:
+*Poor: 4.2 %* and *Check the radio's calibration*),
+`networks-parrot-usable-mobile-light` (390×844 touch: *Usable: 1.8 %*,
+*Waiting for the echo.*), `networks-parrot-poor-viewer-mobile-dark` (390×844,
+`&demo-viewer`: no link), `activity-sheet-parrot-usable-mobile-dark` (390×844,
+the parrot call's sheet: *1.8 %* and *Usable: aim for under 1 %*) and
+`networks-parrot-poor-desktop-light-de` (1280×800, language German: *4,2 %*;
+the catalogue has no German strings yet, so the words stay English). The
+Networks page without a parrot call is byte for byte the same as `main`'s, so
+`networks-*` aren't retaken. axe (WCAG 2.x A/AA plus `target-size`) found
+nothing in the six shots; at 360 px with the parrot section centred it flags
+the YSF *How this works* summary sitting under the sticky status bar, which
+`main` flags the same way when scrolled there (axe's sticky-layer quirk).
+
 Taken for #615 (Host files → Talkgroup names, fs-ux's UI criteria lines 13
 and 14) on 2026-12-24 from `vite build --mode demo` of the branch on `main` @
 `3930997f`, Playwright 1.66 (Chromium, the pinned image,
@@ -108,6 +181,17 @@ demo notice and sidebar). New: `settings-hostfiles-tip-desktop` (that (i)
 focused, opened with Space after Enter and Esc, focus ring on it). axe (WCAG
 2.x A/AA plus `target-size`) found nothing with the tip closed (light) or open
 (light and dark).
+
+Added for #36 (the simple view, `/simple`) on 2026-12-23 from `vite build
+--mode demo` of the branch on `main` @ `5a428ccb`, Playwright 1.66 (Chromium,
+the pinned image), reduced motion, 1× pixels (each at the screen's own CSS
+size), touch, the demo notice dismissed, clock pinned in the demo's loop:
+`simple-active-800x480-dark` and `simple-active-1280x720-light` (12:03:07Z,
+N0CALL on RF), `simple-active-mobile-light` (390×844, the same call),
+`simple-network-1920x1080-dark` (12:03:24Z, K0DEMO from the network) and
+`simple-idle-800x480-light` (12:02:45Z, nobody on air). axe (WCAG 2.x A/AA
+plus best practice) found nothing on any of them, nor at 480×800, 320×740,
+1024×600 and 2560×1080.
 
 Taken for #130 part 2 (the phone tab bar's marker and the pressed states,
 fs-ux's UI criteria lines 32 to 38) on 2026-12-23 from `vite build --mode demo`
@@ -1129,3 +1213,14 @@ row's pill above the panel is squeezed, both as on `main` (#523, #755).
 were retaken the same way at 12:00:34Z: the M17 section now has the panel
 under its row. Screenshots 10 and 11 of the issue's list (the status bar
 sheet and the dashboard's *Change reflector*) come with part C.
+
+`settings-modes-*` (#724 part A, Modes follows the radio) come from the
+demo build of that branch, light unless named dark, desktop 1280 px wide
+and phone 390×844, both at 2×, clock 12:02:30Z. `settings-modes-desktop`
+and its dark twin are the whole page of the default demo hotspot (an MMDVM
+modem): DMR, YSF, then *Not on this radio* with the M17 line.
+`settings-modes-sx1255-{desktop,mobile}` are the M17 hotspot (`?demo-m17`):
+no DMR or YSF section, one line saying why. Its M17 section comes with part
+B. `settings-modes-cant-run-desktop{,-dark}` are the same hotspot with DMR
+left on from an older config (`?demo-m17=old-config`): the switch stays,
+with the warning.

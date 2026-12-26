@@ -216,3 +216,14 @@ describe('Host files → Talkgroup names (#615)', () => {
     expect(NOT_CONVERTED).toContain('hostfiles')
   })
 })
+
+describe('Account → New password (#701, criterion 9)', () => {
+  it('has the rules behind its (i), within 240 characters, and is not on the allow-list', () => {
+    const tip = t('settings.account.newTip')
+    expect(tip).toBe(
+      "At least 12 characters. Up to 256 bytes, which is fewer characters in some scripts. No tabs or line breaks. A password manager's long random password is best.",
+    )
+    expect(tip.length).toBeLessThanOrEqual(240)
+    expect(NOT_CONVERTED).not.toContain('account')
+  })
+})

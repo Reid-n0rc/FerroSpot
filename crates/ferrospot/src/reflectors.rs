@@ -17,8 +17,11 @@
 //!   why the download wasn't used is kept in [`STATUS_FILE`] for the status
 //!   API (part 1d).
 //!
-//! Nothing starts this yet: the schedule, and rendering the gateway files
-//! from the accepted file, are part 1c-3.
+//! - The gateway files are rendered from it ([`render`], part 1c-3a) before
+//!   anything is replaced: a file that can't be rendered is refused like
+//!   one that fails the check, and the files in use stay.
+//!
+//! Nothing starts this yet: the schedule is part 1c-3b.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -33,6 +36,7 @@ use serde::{Deserialize, Serialize};
 use crate::dmrid::fetch::{self, FetchError, Outcome, Timeouts};
 use crate::talkgroups::{Collect, unix_now, write_file};
 
+pub mod render;
 #[cfg(test)]
 mod tests;
 
@@ -103,7 +107,7 @@ pub enum Why {
     Status,
     /// No answer: DNS, connection, TLS, redirects.
     Network,
-    /// The file failed [`check`].
+    /// The file failed [`check`], or can't be rendered.
     Format,
     /// The file or its status couldn't be written.
     Storage,
@@ -313,8 +317,9 @@ impl Downloader {
         self
     }
 
-    /// Download `src` once. A file that arrives whole and passes [`check`]
-    /// replaces `reflectors.json`; otherwise the file is left as it is and
+    /// Download `src` once. A file that arrives whole, passes [`check`] and
+    /// can be rendered replaces `reflectors.json`, and the gateway files
+    /// are written from it; otherwise the files are left as they are and
     /// the reason is returned and kept in the status file.
     pub async fn download(&self, src: &Source) -> Result<Download, Rejected> {
         let mut status = read_status(&self.dir).unwrap_or_default();
@@ -371,16 +376,36 @@ impl Downloader {
         };
         let dir = self.dir.clone();
         let last = current.then(|| status.counts.clone());
-        // On a blocking thread: the file is megabytes of JSON.
+        // On a blocking thread: the file is megabytes of JSON. The flag
+        // says whether `reflectors.json` was replaced before it failed.
         let accepted = tokio::task::spawn_blocking(move || {
             let accepted = check(&fetched.value, last.as_ref())
-                .map_err(|reason| rejected(Why::Format, reason))?;
-            write_file(&dir, REFLECTORS_FILE, &fetched.value)
-                .map_err(|e| rejected(Why::Storage, format!("writing {REFLECTORS_FILE}: {e}")))?;
-            Ok::<_, Rejected>(accepted)
+                .map_err(|reason| (rejected(Why::Format, reason), false))?;
+            // In memory first: nothing is replaced by a file that can't
+            // become the gateway files.
+            let files = render::render(&fetched.value)
+                .map_err(|reason| (rejected(Why::Format, reason), false))?;
+            write_file(&dir, REFLECTORS_FILE, &fetched.value).map_err(|e| {
+                let reason = format!("writing {REFLECTORS_FILE}: {e}");
+                (rejected(Why::Storage, reason), false)
+            })?;
+            files
+                .install(&dir)
+                .map_err(|e| (rejected(Why::Storage, format!("writing {e}")), true))?;
+            Ok::<_, (Rejected, bool)>(accepted)
         })
         .await
-        .map_err(|e| rejected(Why::Storage, e))??; // coverage: ignore the check and the write don't panic
+        .map_err(|e| rejected(Why::Storage, e))? // coverage: ignore the check and the write don't panic
+        .map_err(|(why, replaced)| {
+            // The validators were the old file's: kept, a 304 to them would
+            // leave the gateway files half old. Without them the next
+            // download asks for the whole file and writes them all.
+            if replaced {
+                status.etag = None;
+                status.last_modified = None;
+            }
+            why
+        })?;
         *status = Status {
             url: src.url.clone(),
             etag: fetched.etag,

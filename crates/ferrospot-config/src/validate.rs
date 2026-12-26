@@ -97,7 +97,7 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
     // Past the 24 bits DMR sends on air; the stricter rules are only for a
     // config being applied (`crate::dmr_id`, NFR-12).
     if !(1..=DMR_ID_MAX).contains(&config.station.dmr_id)
-        && let Some(message) = crate::dmr_id::station_id_problem(config.station.dmr_id)
+        && let Some(message) = crate::dmr_id::station_problem(config)
     {
         errors.push(ValidationError::new("station.dmr_id", message));
     }

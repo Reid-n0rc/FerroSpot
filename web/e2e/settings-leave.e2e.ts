@@ -66,6 +66,11 @@ test('360 px: leaving Settings asks, focus stays in the dialog and comes back', 
   const list = page.getByRole('navigation', { name: 'Settings pages' })
   await expect(list.getByRole('link', { name: 'Station, 1 unsaved change' })).toBeVisible()
   await expect(list.getByRole('link', { name: 'Modes, 1 unsaved change' })).toBeVisible()
+  // Tall enough for the whole list above the review bar: axe's target-size
+  // counts the sliver of a row left under a sticky bar as a tiny target (its
+  // sticky-layer quirk), and where that sliver falls moves with every page
+  // the list gains (Account, #701).
+  await page.setViewportSize({ width: 360, height: 1100 })
   await axeClean(page)
 })
 

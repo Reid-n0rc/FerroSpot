@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetAuth } from '../auth/session.ts'
 import type { Call, M17GatewayLink, Snapshot } from '../feed.ts'
 import LinkControl from './LinkControl.tsx'
-import { M17_SETTLE_MS } from './M17Control.tsx'
+import { M17_OWN_ENTRIES, M17_SETTLE_MS } from './M17Control.tsx'
 import { resetLinks } from './store.ts'
 
 const conn = vi.hoisted(() => ({ snapshot: undefined as Partial<Snapshot> | undefined }))
@@ -204,6 +204,74 @@ describe('choosing a target', () => {
   })
 })
 
+describe('reflectors of your own (#740, UI criteria 23 to 27)', () => {
+  const own = [
+    { name: 'M17-SEC', address: 'm17.example.org', replaces: false },
+    { name: 'M17-USA', address: '192.0.2.5', replaces: true },
+  ]
+  const withOwn = () => {
+    providers = [provider({}, { reflectors: ['M17-DEMO', 'M17-M17', 'M17-SEC', 'M17-USA', 'M17-XOR'], own })]
+  }
+
+  it('tags them Yours in text, where the list has them, with the address of one only you have', async () => {
+    withOwn()
+    ui()
+    type(await reflector(), 'm17-')
+    const list = screen.getByRole('list', { name: 'Matching M17 reflectors' })
+    expect(within(list).getAllByRole('button').map((b) => b.textContent)).toEqual(['M17-DEMO', 'M17-M17', 'M17-SEC m17.example.org Yours', 'M17-USA Yours', 'M17-XOR'])
+    // Only yours: the name, its address and the tag, in the order said; the name said ends ", yours".
+    const mine = within(list).getByRole('button', { name: 'M17-SEC, m17.example.org, yours' })
+    expect(mine.querySelector('.link-tag')).toHaveTextContent('Yours')
+    expect(mine.querySelector('.m17-address')).toHaveAttribute('translate', 'no')
+    // One that replaces a downloaded entry keeps its look, plus the tag.
+    const replaced = within(list).getByRole('button', { name: 'M17-USA, yours' })
+    expect(replaced.querySelector('.m17-address')).toBeNull()
+    // The rest have no tag and their plain name.
+    expect(within(list).getByRole('button', { name: 'M17-XOR' }).querySelector('.link-tag')).toBeNull()
+  })
+
+  it('finds one of yours by its address', async () => {
+    withOwn()
+    ui()
+    type(await reflector(), 'example.org')
+    expect(screen.getByText('1 match')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'M17-SEC, m17.example.org, yours' }))
+    expect(await reflector()).toHaveValue('M17-SEC')
+    expect(screen.getByRole('button', { name: 'M17-SEC, m17.example.org, yours' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('links to one like any listed reflector, with no warning', async () => {
+    withOwn()
+    conn.snapshot = { m17_gateway: linked('M17-DEMO', 'C'), last_heard: [] }
+    const { rerender } = ui()
+    type(await reflector(), 'm17-sec')
+    type(moduleField(), 'a')
+    submit()
+    await waitFor(() => expect(posts).toEqual([{ action: 'link', target: 'M17-SEC A' }]))
+    expect(screen.queryByTestId('link-error-m17-reflector')).toBeNull()
+    await waitFor(() => expect(progress()).toHaveTextContent('Linking to M17-SEC A…'))
+    feed(rerender, { m17_gateway: linked('M17-SEC', 'A', '2026-12-20T20:01:00Z'), last_heard: [] })
+    expect(progress()).toHaveTextContent('Linked to M17-SEC A.')
+    expect(progress()).toHaveAttribute('data-phase', 'done')
+    expect(screen.queryByText(/your own entries/i)).toBeNull()
+  })
+
+  it('offers the way to your own entries under a name that is not listed', async () => {
+    ui()
+    const field = await reflector()
+    type(field, 'm17-nope')
+    submit()
+    const error = screen.getByTestId('link-error-m17-reflector')
+    expect(error).toHaveTextContent("M17-NOPE isn't in the M17 reflector list. Pick one from the matches. Add it to your own entries")
+    expect(within(error).getByRole('link', { name: 'Add it to your own entries' })).toHaveAttribute('href', M17_OWN_ENTRIES)
+    expect(M17_OWN_ENTRIES).toBe('/settings/hostfiles#m17')
+    // The other mistakes have no such link.
+    type(field, '')
+    submit()
+    expect(screen.queryByRole('link', { name: 'Add it to your own entries' })).toBeNull()
+  })
+})
+
 describe('checking before anything is sent', () => {
   it('keeps a mistake on its field, focuses it, and sends nothing', async () => {
     ui()
@@ -218,7 +286,7 @@ describe('checking before anything is sent', () => {
     type(field, 'm17-nope')
     expect(field).not.toHaveAttribute('aria-invalid')
     submit()
-    expect(screen.getByTestId('link-error-m17-reflector')).toHaveTextContent("M17-NOPE isn't in the M17 reflector list. Pick one from the matches.")
+    expect(screen.getByTestId('link-error-m17-reflector')).toHaveTextContent(/^M17-NOPE isn't in the M17 reflector list\. Pick one from the matches\./)
     expect(field).toHaveAttribute('aria-invalid', 'true')
 
     type(field, 'M17-XOR')
