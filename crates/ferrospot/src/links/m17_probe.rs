@@ -1,5 +1,6 @@
-//! The M17 link test (#786): a reflector's own short handshake with an
-//! address the operator types, without touching m17-gateway or the radio.
+//! The M17 link test (#786): `POST /api/v1/links/m17/test` with
+//! `{"address", "port", "module"}` makes a reflector's own short handshake
+//! and says what came back, without touching m17-gateway or the radio.
 //!
 //! The handshake is the M17 reflector protocol's (M17 spec, Part II §3):
 //! `CONN`, the station's callsign in base 40 and the module; the reflector
@@ -7,32 +8,87 @@
 //! test sends `DISC` with the callsign, so the reflector keeps no client.
 //!
 //! The address is resolved once and held to #741's address policy
-//! (`ferrospot_config::outbound`), which the caller chooses: public only, or
-//! your own network too; never this machine, link-local, metadata or
-//! reserved addresses. The datagrams go from a socket of the test's own to
-//! the address that passed, never to a name, and never to the reflector
+//! (`ferrospot_config::outbound`): public only, plus your own network with
+//! `[links] allow_local = true`; never this machine, link-local, metadata
+//! or reserved addresses. The datagrams go from a socket of the test's own
+//! to the address that passed, never to a name, and never to the reflector
 //! m17-gateway is linked to now: the same callsign connecting again might
 //! end that link.
 
-// The route that uses this arrives in #786 part A2.
-#![cfg_attr(not(test), allow(dead_code))]
-
 use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
 use std::time::Duration;
 
-use ferrospot_config::m17::M17Reflector;
+use axum::Json;
+use axum::body::Bytes;
+use axum::extract::State as AxState;
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use ferrospot_config::m17::{self, M17Reflector};
+use ferrospot_config::model::Config;
 use ferrospot_config::outbound::{NonPublic, non_public};
-use serde::Serialize;
+use ferrospot_config::own_hosts::{check_address, m17_hosts};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use tokio::net::UdpSocket;
 use tokio::time::{Instant, timeout_at};
 
+use crate::app::State;
+use crate::auth::Limiter;
 use crate::dmrid::fetch::AddressPolicy;
+use crate::feed::M17GatewayLink;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
+
+pub const PATH: &str = "/api/v1/links/m17/test";
+
+/// The longest a test takes, the names' lookups included.
+pub const WAIT: Duration = Duration::from_secs(5);
+
+/// One test per user in this time.
+const EVERY: Duration = Duration::from_secs(5);
 
 /// The M17 callsign alphabet: a character's value is its index.
 const BASE40: &[u8; 40] = b" ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/.";
+
+/// The link tests' settings and their rate limit, in the app state.
+#[derive(Debug)]
+pub struct Tests {
+    /// How long a test waits ([`WAIT`]; shorter in tests).
+    pub wait: Duration,
+    limiter: Limiter,
+    /// Tests only: allow loopback, where the fake reflectors listen.
+    #[cfg(test)]
+    pub loopback: bool,
+}
+
+impl Default for Tests {
+    fn default() -> Self {
+        Self {
+            wait: WAIT,
+            limiter: Limiter::new(1, EVERY),
+            #[cfg(test)]
+            loopback: false,
+        }
+    }
+}
+
+impl Tests {
+    /// Where a test may go, by `[links] allow_local`.
+    #[cfg_attr(not(test), allow(clippy::unused_self))]
+    pub(super) fn policy(&self, allow_local: bool) -> AddressPolicy {
+        #[cfg(test)]
+        if self.loopback {
+            return AddressPolicy::PublicOrLoopback;
+        }
+        if allow_local {
+            AddressPolicy::OwnNetwork
+        } else {
+            AddressPolicy::PublicOnly
+        }
+    }
+}
 
 /// What a test found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -56,6 +112,8 @@ pub enum Kind {
     NeverAllowed,
     /// The reflector m17-gateway is linked to now: nothing was sent.
     Linked,
+    /// The last test was less than [`EVERY`] ago.
+    TooSoon,
 }
 
 /// A test's result, with what the name resolved to.
@@ -248,4 +306,141 @@ fn listed_as(list: &[M17Reflector], typed: &str, port: u16, resolved: &[IpAddr])
                         .is_ok_and(|ip| resolved.contains(&ip)))
         })
         .map(|r| r.name.clone())
+}
+
+/// The name of the reflector m17-gateway is linked to, or trying to link
+/// to: its latest `link` message's, unless that says it unlinked; before
+/// any message, the configured `[m17] reflector` while M17 is on.
+pub(super) fn linked_name(link: Option<&M17GatewayLink>, config: &Config) -> Option<String> {
+    match link {
+        Some(l) if l.action == "unlinked" => None,
+        Some(l) => l.reflector.clone(),
+        None => config
+            .m17
+            .reflector
+            .clone()
+            .filter(|_| m17::enabled(config)),
+    }
+}
+
+/// The body of a test.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TestRequest {
+    address: String,
+    port: Value,
+    module: String,
+}
+
+fn invalid(field: &str, message: &str) -> Response {
+    (
+        StatusCode::UNPROCESSABLE_ENTITY,
+        Json(json!({ "error": message, "field": field })),
+    )
+        .into_response()
+}
+
+/// The checked request: address, port and module letter.
+fn check(body: &Bytes) -> Result<(String, u16, u8), Response> {
+    let Ok(req) = serde_json::from_slice::<TestRequest>(body) else {
+        return Err(super::refuse(
+            StatusCode::BAD_REQUEST,
+            "Send the address, port and module to test.",
+        ));
+    };
+    let address = req.address.trim();
+    if address.is_empty() {
+        return Err(invalid(
+            "address",
+            "Enter the reflector's hostname or IP address.",
+        ));
+    }
+    if check_address(address).is_err() {
+        return Err(invalid(
+            "address",
+            &format!("“{address}” isn't an address. Use a hostname or an IP address."),
+        ));
+    }
+    let Some(port) = req
+        .port
+        .as_u64()
+        .and_then(|p| u16::try_from(p).ok())
+        .filter(|p| *p != 0)
+    else {
+        return Err(invalid(
+            "port",
+            "The port must be a number from 1 to 65535.",
+        ));
+    };
+    let module = req.module.trim().to_ascii_uppercase();
+    let Some(letter) = module.bytes().next().filter(|_| m17::is_module(&module)) else {
+        return Err(invalid("module", "A module is one letter, A to Z."));
+    };
+    Ok((address.to_owned(), port, letter))
+}
+
+/// `POST /api/v1/links/m17/test`.
+pub async fn test(
+    AxState(state): AxState<Arc<State>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let (address, port, module) = match check(&body) {
+        Ok(checked) => checked,
+        Err(refusal) => return refusal,
+    };
+    let Some((config, _)) = super::load(&state.paths) else {
+        return super::refuse(StatusCode::CONFLICT, super::NO_CONFIG);
+    };
+    // coverage: ignore-start a validated config's callsign always encodes
+    let Some(callsign) = encode_callsign(m17::callsign(&config)) else {
+        return super::refuse(
+            StatusCode::CONFLICT,
+            "The station's callsign can't be sent over M17. Check it in Settings → Station.",
+        );
+    };
+    // coverage: ignore-end
+    // Per account; while no account exists yet, everyone is the owner.
+    let user = crate::auth::http::current_session(&state.auth, &headers)
+        .map_or_else(String::new, |s| s.identity.username.to_lowercase());
+    if let Err(left) = state.m17_tests.limiter.reserve(&user) {
+        let secs = left.as_secs() + u64::from(left.subsec_nanos() > 0);
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            [(header::RETRY_AFTER, secs.to_string())],
+            Json(json!({ "result": Kind::TooSoon, "retry_after_s": secs })),
+        )
+            .into_response();
+    }
+    let downloaded =
+        std::fs::read_to_string(state.paths.hostfiles_dir.join(m17::M17_HOSTS_FILE)).ok();
+    let list = m17_hosts(&config.hostfiles.own.m17, downloaded.as_deref()).unwrap_or_default();
+    let link = state.feed.snapshot().m17_gateway;
+    let current =
+        linked_name(link.as_ref(), &config).and_then(|name| list.iter().find(|r| r.name == name));
+    let tests = &state.m17_tests;
+    let outcome = probe(Probe {
+        host: &address,
+        port,
+        callsign,
+        module,
+        policy: tests.policy(config.links.allow_local),
+        current,
+        wait: tests.wait,
+    })
+    .await;
+    let listed = listed_as(&list, &address, port, &outcome.resolved);
+    let audit = format!(
+        "link test: m17 {address} port {port} module {}: {:?}",
+        module as char, outcome.kind
+    );
+    tracing::info!(target: "ferrospot::audit", "{audit}");
+    let mut answer = json!({ "result": outcome.kind });
+    if let Some(ms) = outcome.ms {
+        answer["ms"] = ms.into();
+    }
+    if let Some(name) = listed {
+        answer["listed_as"] = name.into();
+    }
+    Json(answer).into_response()
 }
