@@ -3,7 +3,7 @@ import { COLUMNS } from './breakpoints.ts'
 import { compactUp, type Item, readingOrder, widthRuleViolations } from './geometry.ts'
 import { DEFAULT_ITEMS, defaultGrid, GRID_SPECS, hideCard, parseGrid, serializeGrid } from './store.ts'
 import { editCard } from './edit.ts'
-import { cellStyle, drawnItems, FOLDED_LIMITS, layoutAt, modeOff, readingIds, serializeStored, storedGrid } from './view.ts'
+import { cellStyle, drawnItems, FOLDED_LIMITS, layoutAt, modeOff, readingIds, storedGrid } from './view.ts'
 
 const at = (items: readonly Item[], id: string) => items.find((i) => i.id === id)
 const ids = (items: readonly Item[]) => items.map((i) => i.id)
@@ -24,17 +24,16 @@ describe('what the desktop grid draws (#426)', () => {
     expect(at(old.items, 'health')).toEqual({ id: 'health', x: 0, y: 0, w: 6, h: 9 })
   })
 
-  it('stores every cell, with the reading order the hotspot keeps beside it', () => {
+  it('stores every cell in reading order, and reads it back the same (#426)', () => {
     const moved = editCard(wide, 'radio', { dy: -1 }, [], GRID_SPECS).layout
-    const stored = JSON.parse(serializeStored(hideCard(moved, 'modes')))
+    const stored = JSON.parse(serializeGrid(hideCard(moved, 'modes')))
     expect(stored.version).toBe(2)
     expect(stored.hidden).toEqual(['modes'])
     expect(stored.items[1]).toEqual({ id: 'radio', x: 6, y: 0, w: 6, h: 18 })
-    expect(stored.order.slice(0, 2)).toEqual(['activity', 'radio'])
-    expect(stored.order.at(-1)).toBe('modes')
+    expect(Object.keys(stored)).toEqual(['version', 'items', 'hidden'])
     // Read back as the same layout, cells and all.
-    const back = storedGrid(serializeStored(moved), GRID_SPECS)
-    expect(back).toEqual(parseGrid(serializeStored(moved), GRID_SPECS, COLUMNS.desktop, wide))
+    const back = storedGrid(serializeGrid(moved), GRID_SPECS)
+    expect(back).toEqual(parseGrid(serializeGrid(moved), GRID_SPECS, COLUMNS.desktop, wide))
     expect(back.items).toEqual(moved.items)
   })
 
@@ -92,7 +91,7 @@ describe('what the desktop grid draws (#426)', () => {
   it('gives the pager the desktop grid\'s reading order, the hidden cards last', () => {
     expect(readingIds(null, GRID_SPECS)).toEqual(['activity', 'now', 'radio', 'networks', 'modes', 'services', 'health', 'satellites'])
     const moved = editCard(wide, 'now', { x: 0, y: 0 }, [], GRID_SPECS).layout
-    const order = readingIds(serializeStored(hideCard(moved, 'radio')), GRID_SPECS)
+    const order = readingIds(serializeGrid(hideCard(moved, 'radio')), GRID_SPECS)
     expect(order).toEqual([...readingOrder(hideCard(moved, 'radio').items).map((i) => i.id), 'radio'])
     expect(order[0]).toBe('now')
   })

@@ -62,16 +62,6 @@ export function readingIds(raw: string | null, specs: Specs): string[] {
   return [...readingOrder(wide.items).map((i) => i.id), ...wide.hidden]
 }
 
-/** The layout as stored: version 2 with every card's cell, and beside it
- * the `order` the cards read in. The hotspot's layout store keeps `order`
- * and `hidden` only (layoutSync.ts) until it stores cells too, so the cells
- * stay in this browser, and another browser of the same account lays the
- * cards out in that order. */
-export function serializeStored(l: GridLayout): string {
-  const items = readingOrder(l.items).map(({ id, x, y, w, h }) => ({ id, x, y, w, h }))
-  return JSON.stringify({ version: 2, items, hidden: l.hidden, order: [...items.map((i) => i.id), ...l.hidden] })
-}
-
 /** Where a card goes in the CSS grid. Columns count from the inline start,
  * so RTL needs nothing more. */
 export const cellStyle = (i: Item): { gridColumn: string; gridRow: string } => ({

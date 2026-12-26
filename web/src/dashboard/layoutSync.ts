@@ -22,13 +22,20 @@
 // - Card ids this build doesn't know (a card only some stations have, or one
 //   a later version adds) are kept, in their places, when the layout goes
 //   back to the hotspot; the dashboard leaves them out only when it draws.
+// - Version 2 (#426) keeps both desktop grids as cells: the wide one and the
+//   narrow one's own, once edited there. A version 1 layout (the desktop
+//   order only) is laid out like the browser's own v1 migration
+//   (`grid/store.ts` `migrateV1`) and goes back as version 2 at the next
+//   change.
 import { useEffect } from 'react'
 import { getJson } from '../api.ts'
 import { withBase } from '../base.ts'
 import { CSRF_HEADER, csrfToken, sessionEnded, useAuth } from '../auth/session.ts'
 import { createStore, useStore } from '../store.ts'
 import { CARDS_KEY, cardPref } from './collapse.ts'
-import { CARD_IDS, layoutKey, NARROW_KEY } from './layout.ts'
+import { COLUMNS } from './grid/breakpoints.ts'
+import { migrateV1 } from './grid/store.ts'
+import { CARD_IDS, DESKTOP_SPECS, layoutKey, NARROW_KEY } from './layout.ts'
 
 export const ME_LAYOUT_URL = '/api/v1/me/layout'
 export const DEFAULT_LAYOUT_URL = '/api/v1/layout/default'
@@ -46,9 +53,18 @@ export const SAVE_DELAY_MS = 1000
 const ID = /^[a-z0-9-]{1,32}$/
 const MAX_IDS = 64
 const MAX_PAGES = 32
+const MAX_CELL = 500
 
+/** A card's cell on a desktop grid. */
+export interface CellDoc {
+  id: string
+  x: number
+  y: number
+  w: number
+  h: number
+}
 export interface GridDoc {
-  order: string[]
+  items: CellDoc[]
   hidden: string[]
 }
 export interface PagedDoc {
@@ -61,14 +77,23 @@ export interface FoldedDoc {
 }
 /** A layout as the hotspot keeps it; `null` is the built-in default. */
 export interface LayoutDoc {
-  version: 1
+  version: 2
   desktop: GridDoc | null
+  /** The narrow desktop grid's own layout (#426); `null`: the wide one scaled. */
+  desktop_narrow: GridDoc | null
   tablet: PagedDoc | null
   phone: PagedDoc | null
   folded: FoldedDoc | null
 }
 
-export const EMPTY: LayoutDoc = { version: 1, desktop: null, tablet: null, phone: null, folded: null }
+export const EMPTY: LayoutDoc = {
+  version: 2,
+  desktop: null,
+  desktop_narrow: null,
+  tablet: null,
+  phone: null,
+  folded: null,
+}
 
 const record = (v: unknown): Record<string, unknown> | undefined =>
   typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined
@@ -86,11 +111,43 @@ function ids(v: unknown, seen = new Set<string>()): string[] | undefined {
   return out
 }
 
-function grid(v: unknown): GridDoc | null {
+const isCell = (v: unknown, min: number) => Number.isSafeInteger(v) && (v as number) >= min && (v as number) <= MAX_CELL
+
+/** Top to bottom, then from the inline start: one order for every copy of
+ * a grid, so two copies compare equal whatever order they were written in. */
+const byReading = (a: CellDoc, b: CellDoc) => a.y - b.y || a.x - b.x || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+
+/** Cells that look like the server's, each id once (unknown ids kept), in
+ * reading order. `undefined` for a non-list. */
+function cells(v: unknown): CellDoc[] | undefined {
+  if (!Array.isArray(v)) return undefined
+  const seen = new Set<string>()
+  const out: CellDoc[] = []
+  for (const c of v) {
+    const { id, x, y, w, h } = record(c) ?? {}
+    if (typeof id !== 'string' || !ID.test(id) || seen.has(id) || seen.size >= MAX_IDS) continue
+    if (!isCell(x, 0) || !isCell(y, 0) || !isCell(w, 1) || !isCell(h, 1)) continue
+    seen.add(id)
+    out.push({ id, x, y, w, h } as CellDoc)
+  }
+  return out.sort(byReading)
+}
+
+const known = (id: string) => (CARD_IDS as readonly string[]).includes(id)
+
+/** A desktop grid: its cells, or a version 1 `order` laid out with the
+ * browser's own migration (only for the wide grid, `legacy`; unknown ids
+ * have no size, so they are left out there). */
+function grid(v: unknown, legacy = false): GridDoc | null {
   const o = record(v)
-  const order = ids(o?.order)
   const hidden = ids(o?.hidden)
-  return order && hidden ? { order, hidden } : null
+  if (!hidden) return null
+  const items = cells(o?.items)
+  if (items) return { items, hidden }
+  const order = legacy ? ids(o?.order) : undefined
+  if (!order) return null
+  const g = migrateV1(order.filter(known), hidden.filter(known), DESKTOP_SPECS, COLUMNS.desktop)
+  return { items: cells(g.items)!, hidden: g.hidden }
 }
 
 function paged(v: unknown): PagedDoc | null {
@@ -108,15 +165,18 @@ function folded(collapsed: unknown, openOnProblems: unknown): FoldedDoc | null {
   return { ...(c && { collapsed: c }), ...(o && { open_on_problems: o }) }
 }
 
-/** A layout from the hotspot, checked like the server checks one; `null`
- * for none, or for anything that isn't a version 1 layout. */
+/** A layout from the hotspot, checked like the server checks one, as
+ * version 2; `null` for none, or for anything that isn't a version 1 or 2
+ * layout. */
 export function decodeDoc(v: unknown): LayoutDoc | null {
   const o = record(v)
-  if (o?.version !== 1) return null
+  if (o?.version !== 1 && o?.version !== 2) return null
+  const v1 = o.version === 1
   const f = record(o.folded)
   return {
-    version: 1,
-    desktop: grid(o.desktop),
+    version: 2,
+    desktop: grid(o.desktop, v1),
+    desktop_narrow: v1 ? null : grid(o.desktop_narrow),
     tablet: paged(o.tablet),
     phone: paged(o.phone),
     folded: folded(f?.collapsed, f?.open_on_problems),
@@ -154,15 +214,17 @@ function write(storage: Storage_, key: string, value: string | null) {
 export function localDoc(storage: Storage_): LayoutDoc {
   const cards = record(readJson(storage, CARDS_KEY))
   return {
-    version: 1,
-    desktop: grid(readJson(storage, layoutKey('desktop'))),
+    version: 2,
+    // An `order` here is a layout this browser kept from before #426.
+    desktop: grid(readJson(storage, layoutKey('desktop')), true),
+    desktop_narrow: grid(readJson(storage, NARROW_KEY)),
     tablet: paged(readJson(storage, layoutKey('tablet'))),
     phone: paged(readJson(storage, layoutKey('phone'))),
     folded: folded(cards?.collapsed, cards?.openOnProblems),
   }
 }
 
-export const isEmpty = (d: LayoutDoc) => !d.desktop && !d.tablet && !d.phone && !d.folded
+export const isEmpty = (d: LayoutDoc) => !d.desktop && !d.desktop_narrow && !d.tablet && !d.phone && !d.folded
 
 const same = (a: LayoutDoc, b: LayoutDoc) => JSON.stringify(a) === JSON.stringify(b)
 
@@ -170,11 +232,9 @@ const same = (a: LayoutDoc, b: LayoutDoc) => JSON.stringify(a) === JSON.stringif
  * drops them when it reads), and tell the folds. */
 export function writeLocal(storage: Storage_, doc: LayoutDoc): void {
   const json = (v: unknown) => (v === null ? null : JSON.stringify(v))
-  // The narrow grid's own layout stays in this browser (#426): another
-  // desktop layout (another account's, or the default after a sign-out)
-  // takes it along, so the narrow grid is that layout scaled again.
-  if (read(storage, layoutKey('desktop')) !== json(doc.desktop)) write(storage, NARROW_KEY, null)
-  write(storage, layoutKey('desktop'), json(doc.desktop))
+  const gridJson = (g: GridDoc | null) => g && JSON.stringify({ version: 2, items: g.items, hidden: g.hidden })
+  write(storage, layoutKey('desktop'), gridJson(doc.desktop))
+  write(storage, NARROW_KEY, gridJson(doc.desktop_narrow))
   write(storage, layoutKey('tablet'), json(doc.tablet))
   write(storage, layoutKey('phone'), json(doc.phone))
   const f = doc.folded
@@ -182,8 +242,6 @@ export function writeLocal(storage: Storage_, doc: LayoutDoc): void {
   // The fold pref listens for other tabs' changes; this is one of those.
   window.dispatchEvent(new StorageEvent('storage', { key: CARDS_KEY }))
 }
-
-const known = (id: string) => (CARD_IDS as readonly string[]).includes(id)
 
 /** `next` (from the dashboard, which knows only this build's cards) with
  * the unknown ids of `prev` put back, each after the id it followed. */
@@ -222,17 +280,26 @@ export function keepUnknownPages(prev: readonly string[][] | undefined, next: re
 const keepPaged = (prev: PagedDoc | null, next: PagedDoc | null): PagedDoc | null =>
   next && { pages: keepUnknownPages(prev?.pages, next.pages), hidden: keepUnknown(prev?.hidden, next.hidden) }
 
+/** A grid with the unknown cards of `prev` kept in their cells (the build
+ * that knows them settles any overlap when it draws). */
+const keepGrid = (prev: GridDoc | null, next: GridDoc | null): GridDoc | null =>
+  next && {
+    items: [
+      ...next.items,
+      ...(prev?.items ?? []).filter((c) => !known(c.id) && !next.items.some((n) => n.id === c.id)),
+    ].sort(byReading),
+    hidden: keepUnknown(prev?.hidden, next.hidden),
+  }
+
 /** This browser's layout `next`, with the unknown ids of `prev` (what the
  * hotspot has) kept. A device class reset to its default stays default. */
 export function withUnknown(prev: LayoutDoc, next: LayoutDoc): LayoutDoc {
   const f = next.folded
   const pf = prev.folded
   return {
-    version: 1,
-    desktop: next.desktop && {
-      order: keepUnknown(prev.desktop?.order, next.desktop.order),
-      hidden: keepUnknown(prev.desktop?.hidden, next.desktop.hidden),
-    },
+    version: 2,
+    desktop: keepGrid(prev.desktop, next.desktop),
+    desktop_narrow: keepGrid(prev.desktop_narrow, next.desktop_narrow),
     tablet: keepPaged(prev.tablet, next.tablet),
     phone: keepPaged(prev.phone, next.phone),
     folded: f && {

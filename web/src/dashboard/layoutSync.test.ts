@@ -25,6 +25,8 @@ import {
   startLayoutSync,
   withUnknown,
   writeLocal,
+  type CellDoc,
+  type GridDoc,
   type LayoutDoc,
 } from './layoutSync.ts'
 
@@ -32,13 +34,18 @@ const DESKTOP = layoutKey('desktop')
 const PHONE = layoutKey('phone')
 const TABLET = layoutKey('tablet')
 
+/** `ids` stacked in one column, one row each. */
+const cellsOf = (...ids: string[]): CellDoc[] => ids.map((id, y) => ({ id, x: 0, y, w: 1, h: 1 }))
+const grid = (ids: string[], hidden: string[] = []): GridDoc => ({ items: cellsOf(...ids), hidden })
+/** The same grid as the dashboard stores it. */
+const stored = (ids: string[], hidden: string[] = []) => JSON.stringify({ version: 2, ...grid(ids, hidden) })
+const idsOf = (g: GridDoc | null | undefined) => g?.items.map((c) => c.id)
+
 /** A layout from the hotspot with cards this build doesn't know. */
 const SERVER: LayoutDoc = {
-  version: 1,
-  desktop: {
-    order: ['activity', 'aprs', 'now', 'radio', 'modes', 'networks', 'services', 'health'],
-    hidden: ['health', 'm17-messages'],
-  },
+  version: 2,
+  desktop: grid(['activity', 'aprs', 'now', 'radio', 'modes', 'networks', 'services'], ['health', 'm17-messages']),
+  desktop_narrow: grid(['now', 'aprs']),
   tablet: null,
   phone: { pages: [['now', 'activity'], ['aprs', 'radio']], hidden: [] },
   folded: { collapsed: ['health', 'aprs'] },
@@ -103,29 +110,72 @@ describe('the layout document', () => {
     expect(decodeDoc(SERVER)).toEqual(SERVER)
     expect(decodeDoc(null)).toBeNull()
     expect(decodeDoc([])).toBeNull()
-    expect(decodeDoc({ version: 2 })).toBeNull()
+    expect(decodeDoc({ version: 3 })).toBeNull()
+    expect(decodeDoc({ version: 2 })).toEqual(EMPTY)
     expect(decodeDoc({ version: 1 })).toEqual(EMPTY)
+    const cell = (id: unknown, x: unknown, y: unknown, w: unknown = 1, h: unknown = 1) => ({ id, x, y, w, h })
     expect(
       decodeDoc({
-        version: 1,
-        // Bad ids, repeats and missing lists are dropped.
-        desktop: { order: ['now', 'Now', 'now', 7, 'a'.repeat(33), 'x'], hidden: [] },
+        version: 2,
+        // Bad ids, bad cells, repeats and missing lists are dropped; cells
+        // come in reading order.
+        desktop: {
+          items: [
+            cell('x', 3, 1, 2, 500),
+            cell('now', 0, 1),
+            cell('Now', 0, 0),
+            cell('now', 1, 0),
+            cell(7, 0, 0),
+            cell('a', -1, 0),
+            cell('b', 0, 501),
+            cell('c', 0, 0, 0),
+            cell('d', 0, 0, 1, 1.5),
+            'e',
+            { id: 'f', x: 0, y: 0 },
+          ],
+          hidden: [],
+        },
+        desktop_narrow: { items: [cell('now', 0, 0)] },
         tablet: { pages: [['now'], 'radio', ['now', 'radio']], hidden: ['modes'] },
         phone: { pages: [['now']] },
         folded: { open_on_problems: ['health'], collapsed: 'all' },
       }),
     ).toEqual({
-      version: 1,
-      desktop: { order: ['now', 'x'], hidden: [] },
+      version: 2,
+      desktop: { items: [cell('now', 0, 1), cell('x', 3, 1, 2, 500)], hidden: [] },
+      desktop_narrow: null,
       tablet: { pages: [['now'], [], ['radio']], hidden: ['modes'] },
       phone: null,
       folded: { open_on_problems: ['health'] },
     })
     // Capped like the server's lists and pages.
     const many = Array.from({ length: 70 }, (_, i) => `c${i}`)
-    expect(decodeDoc({ version: 1, desktop: { order: many, hidden: [] } })?.desktop?.order).toHaveLength(64)
+    expect(decodeDoc({ version: 2, desktop: grid(many) })?.desktop?.items).toHaveLength(64)
+    expect(decodeDoc({ version: 2, desktop: grid([], many) })?.desktop?.hidden).toHaveLength(64)
     const pages = Array.from({ length: 40 }, () => [])
     expect(decodeDoc({ version: 1, phone: { pages, hidden: [] } })?.phone?.pages).toHaveLength(32)
+  })
+
+  it('lays out a version 1 desktop order like the browser migrates its own (#426, NFR-12)', () => {
+    const v1 = decodeDoc({
+      version: 1,
+      desktop: { order: ['health', 'aprs', 'now'], hidden: ['radio', 'aprs'] },
+      // Not in version 1.
+      desktop_narrow: grid(['now']),
+    })!
+    // Unknown cards have no size there, so they go; the rest follow.
+    expect(idsOf(v1.desktop)?.slice(0, 3)).toEqual(['health', 'now', 'activity'])
+    expect(idsOf(v1.desktop)).not.toContain('radio')
+    expect(v1.desktop?.items[0]).toEqual({ id: 'health', x: 0, y: 0, w: 6, h: 9 })
+    expect(v1.desktop?.hidden).toEqual(['radio'])
+    expect(v1.desktop_narrow).toBeNull()
+    // The same as this browser reads one it kept from before #426, so the
+    // two compare equal and nothing is sent until the user edits.
+    store.setItem(DESKTOP, JSON.stringify({ order: ['health', 'now'], hidden: ['radio'] }))
+    expect(localDoc(store).desktop).toEqual(v1.desktop)
+    // The narrow grid never had an order.
+    store.setItem(NARROW_KEY, JSON.stringify({ order: ['now'], hidden: [] }))
+    expect(localDoc(store).desktop_narrow).toBeNull()
   })
 
   it('reads and writes the dashboard keys, folds included', () => {
@@ -134,7 +184,9 @@ describe('the layout document', () => {
     const listener = vi.fn()
     const unsubscribe = cardPref.subscribe(listener)
     writeLocal(store, SERVER)
-    expect(JSON.parse(store.getItem(DESKTOP)!)).toEqual(SERVER.desktop)
+    // Both grids as the dashboard stores them (grid/store.ts serializeGrid).
+    expect(JSON.parse(store.getItem(DESKTOP)!)).toEqual({ version: 2, ...SERVER.desktop })
+    expect(JSON.parse(store.getItem(NARROW_KEY)!)).toEqual({ version: 2, ...SERVER.desktop_narrow })
     expect(store.getItem(TABLET)).toBeNull()
     expect(JSON.parse(store.getItem(CARDS_KEY)!)).toEqual({ collapsed: ['health', 'aprs'] })
     expect(localDoc(store)).toEqual(SERVER)
@@ -162,14 +214,15 @@ describe('the layout document', () => {
     expect(() => writeLocal(broken, SERVER)).not.toThrow()
   })
 
-  it('drops the narrow grid\'s own layout with a desktop layout that differs, and keeps it with the same one (#426)', () => {
-    writeLocal(store, SERVER)
-    store.setItem(NARROW_KEY, '{"version":2,"items":[],"hidden":[]}')
-    writeLocal(store, SERVER)
-    expect(store.getItem(NARROW_KEY)).not.toBeNull()
-    expect(localDoc(store)).toEqual(SERVER)
-    writeLocal(store, EMPTY)
+  it('takes the narrow grid\'s own layout from the hotspot too, and none when it has none (#426)', () => {
+    store.setItem(NARROW_KEY, stored(['radio']))
+    expect(localDoc(store).desktop_narrow).toEqual(grid(['radio']))
+    expect(isEmpty(localDoc(store))).toBe(false)
+    writeLocal(store, { ...SERVER, desktop_narrow: null })
     expect(store.getItem(NARROW_KEY)).toBeNull()
+    // The dashboard writes cells in reading order; any order reads the same.
+    store.setItem(DESKTOP, JSON.stringify({ version: 2, items: [...cellsOf('now', 'radio')].reverse(), hidden: [] }))
+    expect(localDoc(store).desktop).toEqual(grid(['now', 'radio']))
   })
 
   it('puts unknown ids back where they were', () => {
@@ -197,18 +250,22 @@ describe('the layout document', () => {
 
   it('keeps the unknown ids of what the hotspot has in a changed layout', () => {
     const local: LayoutDoc = {
-      version: 1,
-      desktop: { order: ['now', 'activity', 'radio', 'modes', 'networks', 'services', 'health'], hidden: [] },
+      version: 2,
+      desktop: grid(['now', 'activity', 'radio', 'modes', 'networks', 'services', 'health']),
+      desktop_narrow: { items: [{ id: 'now', x: 0, y: 3, w: 8, h: 2 }], hidden: [] },
       tablet: { pages: [['now']], hidden: [] },
       phone: { pages: [['radio'], ['now', 'activity']], hidden: [] },
       folded: { open_on_problems: [] },
     }
+    const aprs = { id: 'aprs', x: 0, y: 1, w: 1, h: 1 }
     expect(withUnknown(SERVER, local)).toEqual({
-      version: 1,
+      version: 2,
+      // The unknown card keeps its cell, read in order with the others.
       desktop: {
-        order: ['now', 'activity', 'aprs', 'radio', 'modes', 'networks', 'services', 'health'],
+        items: [...cellsOf('now', 'activity'), aprs, ...cellsOf('now', 'activity', 'radio', 'modes', 'networks', 'services', 'health').slice(2)],
         hidden: ['m17-messages'],
       },
+      desktop_narrow: { items: [aprs, { id: 'now', x: 0, y: 3, w: 8, h: 2 }], hidden: [] },
       tablet: { pages: [['now']], hidden: [] },
       phone: { pages: [['aprs', 'radio'], ['now', 'activity']], hidden: [] },
       folded: { open_on_problems: [] },
@@ -222,7 +279,7 @@ describe('the layout document', () => {
 describe('signed in', () => {
   it('applies the account layout from the hotspot, unknown cards and all', async () => {
     server.me = SERVER
-    store.setItem(DESKTOP, JSON.stringify({ order: ['health'], hidden: [] }))
+    store.setItem(DESKTOP, stored(['health']))
     await startLayoutSync('user:admin')
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([`GET ${ME_LAYOUT_URL}`])
     expect(localDoc(store)).toEqual(SERVER)
@@ -243,7 +300,7 @@ describe('signed in', () => {
     server.me = SERVER
     await startLayoutSync('user:admin')
     // The dashboard saves a moved card (known ids only), then says so.
-    store.setItem(DESKTOP, JSON.stringify({ order: ['now', 'activity', 'radio', 'modes', 'networks', 'services', 'health'], hidden: [] }))
+    store.setItem(DESKTOP, stored(['now', 'activity', 'radio', 'modes', 'networks', 'services', 'health']))
     layoutChanged()
     expect(store.getItem(UNSENT_KEY)).toBe('1')
     layoutChanged()
@@ -254,10 +311,20 @@ describe('signed in', () => {
     const put = puts()[0]!
     expect(put.headers['X-CSRF-Token']).toBe('tok')
     expect(put.headers['Content-Type']).toBe('application/json')
-    expect((put.body as LayoutDoc).desktop).toEqual({
-      order: ['now', 'activity', 'aprs', 'radio', 'modes', 'networks', 'services', 'health'],
-      hidden: ['m17-messages'],
-    })
+    expect(put.body).toMatchObject({ version: 2 })
+    expect(idsOf((put.body as LayoutDoc).desktop)).toEqual([
+      'now',
+      'activity',
+      'aprs',
+      'radio',
+      'modes',
+      'networks',
+      'services',
+      'health',
+    ])
+    expect((put.body as LayoutDoc).desktop?.hidden).toEqual(['m17-messages'])
+    // The narrow grid's own layout goes along as the hotspot had it.
+    expect((put.body as LayoutDoc).desktop_narrow).toEqual(SERVER.desktop_narrow)
     // The rest is kept as the hotspot had it.
     expect((put.body as LayoutDoc).phone).toEqual(SERVER.phone)
     expect(store.getItem(UNSENT_KEY)).toBeNull()
@@ -273,7 +340,7 @@ describe('signed in', () => {
     await startLayoutSync('user:admin')
     window.dispatchEvent(new Event('pagehide'))
     expect(puts()).toHaveLength(0)
-    store.setItem(DESKTOP, JSON.stringify({ order: ['health'], hidden: [] }))
+    store.setItem(DESKTOP, stored(['health']))
     layoutChanged()
     window.dispatchEvent(new Event('pagehide'))
     await vi.advanceTimersByTimeAsync(0)
@@ -282,10 +349,10 @@ describe('signed in', () => {
   })
 
   it('migrates this browser’s layout to an account with none on the hotspot', async () => {
-    store.setItem(DESKTOP, JSON.stringify({ order: ['health', 'now'], hidden: [] }))
+    store.setItem(DESKTOP, stored(['health', 'now']))
     await startLayoutSync('user:admin')
     expect(puts()).toHaveLength(1)
-    expect(server.me).toEqual({ ...EMPTY, desktop: { order: ['health', 'now'], hidden: [] } })
+    expect(server.me).toEqual({ ...EMPTY, desktop: grid(['health', 'now']) })
     expect(store.getItem(OWNER_KEY)).toBe('admin')
     // Next time it comes from the hotspot.
     resetLayoutSync()
@@ -294,7 +361,7 @@ describe('signed in', () => {
   })
 
   it('tries the migration again when it could not be sent', async () => {
-    store.setItem(DESKTOP, JSON.stringify({ order: ['health'], hidden: [] }))
+    store.setItem(DESKTOP, stored(['health']))
     server.putStatus = 500
     await startLayoutSync('user:admin')
     expect(puts()).toHaveLength(1)
@@ -306,10 +373,10 @@ describe('signed in', () => {
   })
 
   it('starts from the station default when neither has a layout', async () => {
-    server.def = { version: 1, desktop: { order: ['activity'], hidden: [] } }
+    server.def = { ...EMPTY, desktop: grid(['activity']) }
     await startLayoutSync('user:admin')
     expect(calls.map((c) => c.url)).toEqual([ME_LAYOUT_URL, DEFAULT_LAYOUT_URL])
-    expect(JSON.parse(store.getItem(DESKTOP)!)).toEqual({ order: ['activity'], hidden: [] })
+    expect(store.getItem(DESKTOP)).toBe(stored(['activity']))
     expect(puts()).toHaveLength(0)
     expect(store.getItem(OWNER_KEY)).toBe(DEFAULT_OWNER)
     // No default either: the built-in one, nothing written.
@@ -322,7 +389,7 @@ describe('signed in', () => {
 
   it('follows the default without writing its own file until the user edits', async () => {
     vi.useFakeTimers()
-    server.def = { version: 1, desktop: { order: ['activity'], hidden: [] } }
+    server.def = { ...EMPTY, desktop: grid(['activity']) }
     await startLayoutSync('user:admin')
     // The admin changes the default: the next load shows the new one.
     server.def = SERVER
@@ -336,14 +403,14 @@ describe('signed in', () => {
     expect(puts()).toHaveLength(0)
     expect(server.me).toBeNull()
     // An edit makes it the account's, the default's unknown cards kept.
-    store.setItem(DESKTOP, JSON.stringify({ order: ['radio', 'now'], hidden: [] }))
+    store.setItem(DESKTOP, stored(['radio', 'now']))
     layoutChanged()
     expect(store.getItem(OWNER_KEY)).toBe('admin')
     await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS)
     expect(puts()).toHaveLength(1)
-    expect((server.me as LayoutDoc).desktop?.order).toEqual(['aprs', 'radio', 'now'])
+    expect(idsOf((server.me as LayoutDoc).desktop)).toEqual(['radio', 'aprs', 'now'])
     // From now on it is the account's, whatever the default does.
-    server.def = { version: 1, desktop: { order: ['health'], hidden: [] } }
+    server.def = { ...EMPTY, desktop: grid(['health']) }
     resetLayoutSync()
     await startLayoutSync('user:admin')
     expect(localDoc(store)).toEqual(server.me)
@@ -351,7 +418,7 @@ describe('signed in', () => {
 
   it('never migrates a layout merely seeded from the default', async () => {
     store.setItem(OWNER_KEY, DEFAULT_OWNER)
-    store.setItem(DESKTOP, JSON.stringify({ order: ['activity'], hidden: [] }))
+    store.setItem(DESKTOP, stored(['activity']))
     server.def = { version: 1, phone: { pages: [['now']], hidden: [] } }
     await startLayoutSync('user:admin')
     expect(puts()).toHaveLength(0)
@@ -363,7 +430,7 @@ describe('signed in', () => {
 
   it('migrates an edited layout that could not be sent before', async () => {
     store.setItem(OWNER_KEY, DEFAULT_OWNER)
-    store.setItem(DESKTOP, JSON.stringify({ order: ['activity'], hidden: [] }))
+    store.setItem(DESKTOP, stored(['activity']))
     server.down = true
     await startLayoutSync('user:admin')
     layoutChanged()
@@ -372,13 +439,13 @@ describe('signed in', () => {
     server.down = false
     resetLayoutSync()
     await startLayoutSync('user:admin')
-    expect(puts().at(-1)?.body).toMatchObject({ desktop: { order: ['activity'] } })
+    expect(idsOf((puts().at(-1)!.body as LayoutDoc).desktop)).toEqual(['activity'])
     expect(server.me).not.toBeNull()
   })
 
   it('does not hand another account’s layout to this one', async () => {
     store.setItem(OWNER_KEY, 'other')
-    store.setItem(DESKTOP, JSON.stringify({ order: ['health'], hidden: [] }))
+    store.setItem(DESKTOP, stored(['health']))
     store.setItem(UNSENT_KEY, '1')
     await startLayoutSync('user:admin')
     expect(puts()).toHaveLength(0)
@@ -387,7 +454,7 @@ describe('signed in', () => {
     expect(store.getItem(OWNER_KEY)).toBeNull()
     // A layout seeded from the default isn't anyone's either.
     store.setItem(OWNER_KEY, DEFAULT_OWNER)
-    store.setItem(DESKTOP, JSON.stringify({ order: ['health'], hidden: [] }))
+    store.setItem(DESKTOP, stored(['health']))
     server.me = SERVER
     resetLayoutSync()
     await startLayoutSync('user:admin')
@@ -395,12 +462,12 @@ describe('signed in', () => {
   })
 
   it('keeps this browser’s layout offline and sends the change at the next load', async () => {
-    store.setItem(DESKTOP, JSON.stringify({ order: ['health'], hidden: [] }))
+    store.setItem(DESKTOP, stored(['health']))
     store.setItem(OWNER_KEY, 'admin')
     server.me = SERVER
     server.down = true
     await startLayoutSync('user:admin')
-    expect(JSON.parse(store.getItem(DESKTOP)!)).toEqual({ order: ['health'], hidden: [] })
+    expect(store.getItem(DESKTOP)).toBe(stored(['health']))
     // A change while offline stays here, marked unsent.
     layoutChanged()
     await flushLayout()
@@ -409,18 +476,18 @@ describe('signed in', () => {
     server.down = false
     resetLayoutSync()
     await startLayoutSync('user:admin')
-    expect(puts().at(-1)?.body).toMatchObject({ desktop: { order: ['aprs', 'health'] } })
+    expect(idsOf((puts().at(-1)!.body as LayoutDoc).desktop)).toEqual(['health', 'aprs'])
     expect(store.getItem(UNSENT_KEY)).toBeNull()
   })
 
   it('lets a change made before the answer win', async () => {
     server.me = SERVER
     const started = startLayoutSync('user:admin')
-    store.setItem(DESKTOP, JSON.stringify({ order: ['radio'], hidden: [] }))
+    store.setItem(DESKTOP, stored(['radio']))
     layoutChanged()
     await started
     expect(puts()).toHaveLength(1)
-    expect((puts()[0]!.body as LayoutDoc).desktop?.order).toEqual(['aprs', 'radio'])
+    expect(idsOf((puts()[0]!.body as LayoutDoc).desktop)).toEqual(['radio', 'aprs'])
     expect(layoutRevision.get()).toBe(0)
     // Nothing more to send.
     await flushLayout()
@@ -436,7 +503,7 @@ describe('signed in', () => {
   })
 
   it('ends the session on a 401', async () => {
-    store.setItem(DESKTOP, JSON.stringify({ order: ['health'], hidden: [] }))
+    store.setItem(DESKTOP, stored(['health']))
     server.putStatus = 401
     await startLayoutSync('user:admin')
     expect(puts()).toHaveLength(1)
@@ -447,7 +514,7 @@ describe('signed in', () => {
     server.down = true
     await startLayoutSync('user:admin')
     server.down = false
-    store.setItem(DESKTOP, JSON.stringify({ order: ['health'], hidden: [] }))
+    store.setItem(DESKTOP, stored(['health']))
     server.putStatus = 500
     layoutChanged()
     await flushLayout()
@@ -466,7 +533,7 @@ describe('signed in', () => {
 
   it('sends no CSRF header without a token', async () => {
     resetAuth({ status: 'checking' })
-    store.setItem(DESKTOP, JSON.stringify({ order: ['health'], hidden: [] }))
+    store.setItem(DESKTOP, stored(['health']))
     await startLayoutSync('user:admin')
     expect(puts()[0]!.headers).toEqual({ 'Content-Type': 'application/json' })
   })
@@ -480,7 +547,7 @@ describe('viewers', () => {
     expect(localDoc(store)).toEqual(SERVER)
     expect(store.getItem(OWNER_KEY)).toBe(DEFAULT_OWNER)
     // Their changes stay here.
-    store.setItem(DESKTOP, JSON.stringify({ order: ['health'], hidden: [] }))
+    store.setItem(DESKTOP, stored(['health']))
     layoutChanged()
     await flushLayout()
     expect(puts()).toHaveLength(0)
@@ -490,7 +557,7 @@ describe('viewers', () => {
     server.def = SERVER
     await startLayoutSync('viewer')
     // The default changes after seeding: the next load picks it up.
-    const kiosk: LayoutDoc = { ...EMPTY, desktop: { order: ['activity', 'now'], hidden: ['health'] } }
+    const kiosk: LayoutDoc = { ...EMPTY, desktop: grid(['activity', 'now'], ['health']) }
     server.def = kiosk
     resetLayoutSync()
     await startLayoutSync('viewer')
@@ -512,7 +579,7 @@ describe('viewers', () => {
   it('go back to the station default after an account signed out, unless it left a change unsent', async () => {
     server.def = SERVER
     // The last account's layout, left in this browser by a sign-out.
-    const mine = { order: ['health', 'now'], hidden: [] }
+    const mine = { version: 2, ...grid(['health', 'now']) }
     store.setItem(DESKTOP, JSON.stringify(mine))
     store.setItem(OWNER_KEY, 'admin')
     store.setItem(UNSENT_KEY, '1')
@@ -530,15 +597,15 @@ describe('viewers', () => {
   it('stop following the default once they edit', async () => {
     server.def = SERVER
     await startLayoutSync('viewer')
-    store.setItem(DESKTOP, JSON.stringify({ order: ['health'], hidden: [] }))
+    store.setItem(DESKTOP, stored(['health']))
     layoutChanged()
     expect(store.getItem(OWNER_KEY)).toBeNull()
     // A later default no longer applies.
-    server.def = { ...EMPTY, desktop: { order: ['activity'], hidden: [] } }
+    server.def = { ...EMPTY, desktop: grid(['activity']) }
     resetLayoutSync()
     await startLayoutSync('viewer')
     expect(calls.filter((c) => c.url === DEFAULT_LAYOUT_URL)).toHaveLength(1)
-    expect(JSON.parse(store.getItem(DESKTOP)!)).toEqual({ order: ['health'], hidden: [] })
+    expect(store.getItem(DESKTOP)).toBe(stored(['health']))
     // Folding a card is an edit too.
     store.clear()
     server.def = SERVER
@@ -555,14 +622,14 @@ describe('viewers', () => {
   it('keep an edit made before the default arrived, and drop a default meant for an earlier start', async () => {
     server.def = SERVER
     const started = startLayoutSync('viewer')
-    store.setItem(DESKTOP, JSON.stringify({ order: ['health'], hidden: [] }))
+    store.setItem(DESKTOP, stored(['health']))
     layoutChanged()
     await started
-    expect(JSON.parse(store.getItem(DESKTOP)!)).toEqual({ order: ['health'], hidden: [] })
+    expect(store.getItem(DESKTOP)).toBe(stored(['health']))
     // Signed in while the viewer's default was on its way: only the
     // account's layout is applied.
     store.clear()
-    server.me = { ...EMPTY, desktop: { order: ['radio'], hidden: [] } }
+    server.me = { ...EMPTY, desktop: grid(['radio']) }
     resetLayoutSync()
     const viewer = startLayoutSync('viewer')
     const user = startLayoutSync('user:admin')
