@@ -100,7 +100,9 @@ mod tests {
     fn paths_outside_the_crate_are_shown_from_the_root() {
         let path = file("../../web/src/fixtures/x.json");
         assert_eq!(shown(&path), Path::new("web/src/fixtures/x.json"));
-        let outside = Path::new("/elsewhere/./x");
-        assert_eq!(shown(outside), Path::new("/elsewhere/x"));
+        let outside = Path::new("/elsewhere/../x");
+        assert_eq!(shown(outside), Path::new("/x"));
+        // `components()` drops a `.` inside a path; only a leading one is left.
+        assert_eq!(shown(Path::new("./x")), Path::new("x"));
     }
 }
