@@ -4,9 +4,8 @@
 use std::time::Duration;
 
 use super::super::m17_probe::tests::{Reply, reflector};
-use super::super::m17_probe::{PATH as TEST_PATH, Tests, linked_name};
+use super::super::m17_probe::{PATH as TEST_PATH, Reach, Tests, linked_name};
 use super::*;
-use crate::dmrid::fetch::AddressPolicy;
 use crate::feed::M17GatewayLink;
 
 impl Bed {
@@ -159,8 +158,11 @@ fn the_linked_reflector_is_m17_gateway_s_latest_word_else_the_config() {
 }
 
 #[test]
-fn the_policy_follows_allow_local() {
-    let tests = Tests::default();
-    assert_eq!(tests.policy(false), AddressPolicy::PublicOnly);
-    assert_eq!(tests.policy(true), AddressPolicy::OwnNetwork);
+fn the_reach_follows_allow_local() {
+    let mut tests = Tests::default();
+    assert_eq!(tests.reach(false), Reach::PublicOnly);
+    assert_eq!(tests.reach(true), Reach::OwnNetwork);
+    // The route tests' beds reach their fake reflectors on loopback.
+    tests.loopback = true;
+    assert_eq!(tests.reach(false), Reach::PublicOrLoopback);
 }

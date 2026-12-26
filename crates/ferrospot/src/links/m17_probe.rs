@@ -8,12 +8,13 @@
 //! test sends `DISC` with the callsign, so the reflector keeps no client.
 //!
 //! The address is resolved once and held to #741's address policy
-//! (`ferrospot_config::outbound`): public only, plus your own network with
-//! `[links] allow_local = true`; never this machine, link-local, metadata
-//! or reserved addresses. The datagrams go from a socket of the test's own
-//! to the address that passed, never to a name, and never to the reflector
-//! m17-gateway is linked to now: the same callsign connecting again might
-//! end that link.
+//! (`ferrospot_config::outbound`) through a [`Reach`]: public only, plus
+//! your own network with `[links] allow_local = true`. `Reach` has no
+//! "any", so this machine, link-local, metadata and reserved addresses are
+//! refused whatever the setting. The datagrams go from a socket of the
+//! test's own to the address that passed, never to a name, and never to the
+//! reflector m17-gateway is linked to now: the same callsign connecting
+//! again might end that link.
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -77,15 +78,15 @@ impl Default for Tests {
 impl Tests {
     /// Where a test may go, by `[links] allow_local`.
     #[cfg_attr(not(test), allow(clippy::unused_self))]
-    pub(super) fn policy(&self, allow_local: bool) -> AddressPolicy {
+    pub(super) fn reach(&self, allow_local: bool) -> Reach {
         #[cfg(test)]
         if self.loopback {
-            return AddressPolicy::PublicOrLoopback;
+            return Reach::PublicOrLoopback;
         }
         if allow_local {
-            AddressPolicy::OwnNetwork
+            Reach::OwnNetwork
         } else {
-            AddressPolicy::PublicOnly
+            Reach::PublicOnly
         }
     }
 }
@@ -125,6 +126,31 @@ pub struct Outcome {
     pub resolved: Vec<IpAddr>,
 }
 
+/// Where a test may go. There is no "any": under every value, this
+/// machine, link-local, metadata and reserved addresses are refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reach {
+    /// Public addresses only.
+    PublicOnly,
+    /// Public addresses and your own network (private and carrier NAT).
+    OwnNetwork,
+    /// Public addresses and loopback, where the tests' fake reflectors
+    /// listen. Only test builds have it.
+    #[cfg(test)]
+    PublicOrLoopback,
+}
+
+impl Reach {
+    fn policy(self) -> AddressPolicy {
+        match self {
+            Self::PublicOnly => AddressPolicy::PublicOnly,
+            Self::OwnNetwork => AddressPolicy::OwnNetwork,
+            #[cfg(test)]
+            Self::PublicOrLoopback => AddressPolicy::PublicOrLoopback,
+        }
+    }
+}
+
 /// What to test, and how.
 #[derive(Debug, Clone, Copy)]
 pub struct Probe<'a> {
@@ -135,7 +161,7 @@ pub struct Probe<'a> {
     pub callsign: [u8; 6],
     /// The module letter, `A` to `Z`.
     pub module: u8,
-    pub policy: AddressPolicy,
+    pub reach: Reach,
     /// The host-file entry of the reflector m17-gateway is linked to now.
     pub current: Option<&'a M17Reflector>,
     /// The longest the test takes, lookups included.
@@ -159,15 +185,16 @@ fn encode_callsign(callsign: &str) -> Option<[u8; 6]> {
     Some(out)
 }
 
-/// Whether a test may go to `ip` under `policy`, or the refusal.
-fn admit(policy: AddressPolicy, ip: IpAddr) -> Result<(), Kind> {
+/// Whether a test may go to `ip` under `reach`, or the refusal.
+fn admit(reach: Reach, ip: IpAddr) -> Result<(), Kind> {
     match non_public(ip) {
-        Some(class) if !policy.admits(class) => Err(if class.own_network() {
+        Some(class) if !reach.policy().admits(class) => Err(if class.own_network() {
             Kind::Private
         } else {
             Kind::NeverAllowed
         }),
-        // Only the tests' policy admits loopback, where they listen.
+        // Only the tests' `Reach::PublicOrLoopback` gets here: no other
+        // `Reach` admits loopback.
         Some(NonPublic::Loopback) => Ok(()),
         // An address of this machine's own, such as its LAN address: it can
         // be bound to.
@@ -189,7 +216,7 @@ async fn probe(p: Probe<'_>) -> Outcome {
     let mut admitted: Vec<SocketAddr> = found
         .into_iter()
         .filter(|a| {
-            admit(p.policy, a.ip())
+            admit(p.reach, a.ip())
                 .map_err(|k| refused.get_or_insert(k))
                 .is_ok()
         })
@@ -198,7 +225,7 @@ async fn probe(p: Probe<'_>) -> Outcome {
     admitted.sort_by_key(SocketAddr::is_ipv6);
     let kind = match admitted.first() {
         None => refused.unwrap_or(Kind::Unresolved),
-        Some(&to) if is_current(p.current, p.host, to, deadline).await => Kind::Linked,
+        Some(_) if is_current(p.current, p.host, p.port, &admitted, deadline).await => Kind::Linked,
         Some(&to) => {
             let (kind, ms) = handshake(to, p.callsign, p.module, deadline).await;
             return Outcome { kind, ms, resolved };
@@ -211,29 +238,35 @@ async fn probe(p: Probe<'_>) -> Outcome {
     }
 }
 
-/// Whether `to` (what `host` resolved to) is the `current` link: the same
-/// port, and the address as written or one it resolves to. A current link
-/// whose name doesn't resolve now counts by its text alone.
+/// Whether `host` is the `current` link: the same port, and the address as
+/// written, or any address the current link resolves to among `admitted`
+/// (every address `host` resolved to that the policy allows, so a host with
+/// several addresses can't reach the current link through another one). A
+/// current link whose name doesn't resolve now counts by its text alone.
 async fn is_current(
     current: Option<&M17Reflector>,
     host: &str,
-    to: SocketAddr,
+    port: u16,
+    admitted: &[SocketAddr],
     deadline: Instant,
 ) -> bool {
-    let Some(cur) = current.filter(|c| c.port == to.port()) else {
+    let Some(cur) = current.filter(|c| c.port == port) else {
         return false;
     };
     if cur.address.eq_ignore_ascii_case(host) {
         return true;
     }
-    let target = to.ip().to_canonical();
     match timeout_at(
         deadline,
         tokio::net::lookup_host((cur.address.as_str(), cur.port)),
     )
     .await
     {
-        Ok(Ok(found)) => found.into_iter().any(|a| a.ip().to_canonical() == target),
+        Ok(Ok(found)) => found.into_iter().any(|a| {
+            admitted
+                .iter()
+                .any(|t| t.ip().to_canonical() == a.ip().to_canonical())
+        }),
         _ => false,
     }
 }
@@ -266,21 +299,28 @@ async fn exchange(
     socket
         .send(&[b"CONN".as_slice(), &callsign, &[module]].concat())
         .await?;
+    let disc = [b"DISC".as_slice(), &callsign].concat();
     let mut buf = [0; 64];
     loop {
         let Ok(got) = timeout_at(deadline, socket.recv(&mut buf)).await else {
+            // An ACKN may still come just after the deadline: say goodbye
+            // anyway (best effort), so no client is left behind.
+            let _ = socket.send(&disc).await;
             return Ok((Kind::Timeout, None));
         };
         match &buf[..got?] {
             b"ACKN" => {
                 let ms = u64::try_from(sent.elapsed().as_millis()).unwrap_or(u64::MAX);
-                let _ = socket.send(&[b"DISC".as_slice(), &callsign].concat()).await;
+                let _ = socket.send(&disc).await;
                 return Ok((Kind::Ok, Some(ms)));
             }
             b"NACK" => return Ok((Kind::Refused, None)),
             // A reflector may ping a client at any time; keep waiting.
             p if p.starts_with(b"PING") => {}
-            _ => return Ok((Kind::WrongProtocol, None)),
+            _ => {
+                let _ = socket.send(&disc).await;
+                return Ok((Kind::WrongProtocol, None));
+            }
         }
     }
 }
@@ -424,7 +464,7 @@ pub async fn test(
         port,
         callsign,
         module,
-        policy: tests.policy(config.links.allow_local),
+        reach: tests.reach(config.links.allow_local),
         current,
         wait: tests.wait,
     })
