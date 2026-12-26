@@ -26,7 +26,9 @@
 //   narrow one's own, once edited there. A version 1 layout (the desktop
 //   order only) is laid out like the browser's own v1 migration
 //   (`grid/store.ts` `migrateV1`) and goes back as version 2 at the next
-//   change.
+//   change. The upgrade: when this browser's own grid reads in that order
+//   with the same cards hidden, its cells and narrow layout (set here
+//   before the hotspot kept cells) stay, and go up as version 2 at once.
 import { useEffect } from 'react'
 import { getJson } from '../api.ts'
 import { withBase } from '../base.ts'
@@ -181,6 +183,32 @@ export function decodeDoc(v: unknown): LayoutDoc | null {
     phone: paged(o.phone),
     folded: folded(f?.collapsed, f?.open_on_problems),
   }
+}
+
+/** The desktop `order` and `hidden` of a version 1 layout from the hotspot;
+ * `undefined` for any other. */
+function v1Desktop(v: unknown): { order: string[]; hidden: string[] } | undefined {
+  const o = record(v)
+  if (o?.version !== 1) return undefined
+  const d = record(o.desktop)
+  const order = ids(d?.order)
+  const hidden = ids(d?.hidden)
+  return order && hidden ? { order, hidden } : undefined
+}
+
+/** The upgrade to version 2 (#426, NFR-12): the hotspot has only the
+ * desktop order (`v1`), and this browser's own grid reads in that order
+ * with the same cards hidden (this build's cards). Then its cells, and the
+ * narrow grid's own layout, are the ones the user set here, and they stay. */
+function upgradeKeepsCells(v1: { order: string[]; hidden: string[] } | undefined, local: LayoutDoc): boolean {
+  const d = local.desktop
+  if (!v1 || !d) return false
+  const hidden = v1.hidden.filter(known)
+  const mineHidden = d.hidden.filter(known)
+  if (hidden.length !== mineHidden.length || mineHidden.some((id) => !hidden.includes(id))) return false
+  const order = v1.order.filter((id) => known(id) && !hidden.includes(id))
+  const mine = d.items.map((c) => c.id).filter(known)
+  return order.length === mine.length && order.every((id, i) => id === mine[i])
 }
 
 type Storage_ = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -418,8 +446,12 @@ async function followDefault(storage: Storage_, started: string): Promise<void> 
 
 async function loadForUser(storage: Storage_, user: string, started: string): Promise<void> {
   let server: LayoutDoc | null
+  let v1 = undefined as ReturnType<typeof v1Desktop>
   try {
-    server = await getJson(ME_LAYOUT_URL, decodeDoc)
+    server = await getJson(ME_LAYOUT_URL, (v) => {
+      v1 = v1Desktop(v)
+      return decodeDoc(v)
+    })
   } catch {
     // Offline, or a hotspot without layouts: this browser's layout stays.
     return
@@ -437,7 +469,16 @@ async function loadForUser(storage: Storage_, user: string, started: string): Pr
     }
     write(storage, OWNER_KEY, user)
     write(storage, UNSENT_KEY, null)
-    if (!same(server, localDoc(storage))) apply(storage, server)
+    const local = localDoc(storage)
+    if (mine && upgradeKeepsCells(v1, local)) {
+      // The upgrade: this browser's cells and narrow layout go up as
+      // version 2; the rest comes from the hotspot as usual.
+      const next = { ...server, desktop: local.desktop, desktop_narrow: local.desktop_narrow }
+      if (!same(next, local)) apply(storage, next)
+      await send(storage, user)
+      return
+    }
+    if (!same(server, local)) apply(storage, server)
     return
   }
   // Nothing on the hotspot yet. Another account's layout isn't this one's.

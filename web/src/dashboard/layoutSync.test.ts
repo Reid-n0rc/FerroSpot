@@ -307,6 +307,55 @@ describe('signed in', () => {
     expect(puts()).toHaveLength(0)
   })
 
+  describe('the upgrade from a version 1 layout on the hotspot (#426, NFR-12)', () => {
+    // As B1–B4 stored it: sized cells, and the order the hotspot got beside them.
+    const items: CellDoc[] = [
+      { id: 'now', x: 0, y: 0, w: 6, h: 3 },
+      { id: 'activity', x: 6, y: 0, w: 6, h: 4 },
+      { id: 'radio', x: 0, y: 4, w: 4, h: 2 },
+    ]
+    const desktop = JSON.stringify({ version: 2, items, hidden: ['health'], order: ['now', 'activity', 'radio', 'health'] })
+    const narrow = stored(['radio', 'now', 'activity'], ['health'])
+    const v1 = (order: string[]) => ({ version: 1, desktop: { order, hidden: ['health'] }, tablet: null, phone: null, folded: null })
+
+    beforeEach(() => {
+      store.setItem(DESKTOP, desktop)
+      store.setItem(NARROW_KEY, narrow)
+      store.setItem(OWNER_KEY, 'admin')
+    })
+
+    it('keeps the cells and the narrow layout set here, and sends them as version 2', async () => {
+      server.me = v1(['now', 'activity', 'radio', 'health'])
+      await startLayoutSync('user:admin')
+      expect(store.getItem(DESKTOP)).toBe(desktop)
+      expect(store.getItem(NARROW_KEY)).toBe(narrow)
+      expect(layoutRevision.get()).toBe(0)
+      expect(puts()).toHaveLength(1)
+      expect(puts()[0]!.body).toEqual({
+        ...EMPTY,
+        desktop: { items, hidden: ['health'] },
+        desktop_narrow: grid(['radio', 'now', 'activity'], ['health']),
+      })
+      // From then on the hotspot has them, and nothing changes.
+      resetLayoutSync()
+      await startLayoutSync('user:admin')
+      expect(puts()).toHaveLength(1)
+      expect(store.getItem(DESKTOP)).toBe(desktop)
+      expect(store.getItem(NARROW_KEY)).toBe(narrow)
+    })
+
+    it('takes the hotspot’s layout when it reads in another order', async () => {
+      server.me = v1(['activity', 'now', 'radio', 'health'])
+      await startLayoutSync('user:admin')
+      expect(puts()).toHaveLength(0)
+      expect(layoutRevision.get()).toBe(1)
+      // Laid out from the order (the cards it doesn't name follow).
+      expect(idsOf(localDoc(store).desktop)?.slice(0, 3)).toEqual(['activity', 'now', 'radio'])
+      expect(store.getItem(DESKTOP)).not.toBe(desktop)
+      expect(store.getItem(NARROW_KEY)).toBeNull()
+    })
+  })
+
   it('sends changes, debounced, with the CSRF token and the unknown cards', async () => {
     vi.useFakeTimers()
     server.me = SERVER
