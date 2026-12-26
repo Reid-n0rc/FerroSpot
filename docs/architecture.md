@@ -1120,8 +1120,9 @@ draft (#494); the gateways add to it (#495):
   `[Dynamic TG Control]`, `[Remote Control]` and `[Remote Commands]` are
   ignored ("FerroSpot renders its own").
 - **`ysfgateway`:** `Startup`, `Options`, `InactivityTimeout` and `Revert`
-  come from `[YSF Network]` or the older `[Network]` (a key in both is taken
-  from `[YSF Network]`, the other is `superseded`), `Suffix` and
+  come from `[Network]`, where `YSFGateway` reads them, or the pre-2018
+  `[YSF Network]` (a key in both is taken from `[Network]`, the other is
+  `superseded`), `Suffix` and
   `WiresXCommandPassthrough` from `[General]`, into `[ysf]`. `Options` is
   imported only as digits and `;`. The `[FCS Network]` enable is ignored
   ("FerroSpot keeps FCS on", decision 31); its other keys, `[APRS]`,

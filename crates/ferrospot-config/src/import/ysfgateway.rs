@@ -3,8 +3,9 @@
 //! into the draft's `[ysf]`.
 //!
 //! `Startup`, `Options`, `InactivityTimeout` and `Revert` are read from
-//! `[YSF Network]` or, in the older layout, from `[Network]` (the G4KLX
-//! one); a key in both is taken from `[YSF Network]`. `Suffix` and
+//! `[Network]`, where the G4KLX `YSFGateway` reads them, or, in the layout
+//! before 2018, from `[YSF Network]`; a key in both is taken from
+//! `[Network]`. `Suffix` and
 //! `WiresXCommandPassthrough` are in `[General]`. Flags are on only at `1`,
 //! as `YSFGateway` reads them. `Options` (DG-ID bookings) is imported only
 //! as digits and `;`: the reader marks it secret, so nothing else is kept.
@@ -23,11 +24,11 @@ const INVALID: (&str, &str) = (
     "invalid_value",
     "not a value FerroSpot can read, so the default is used",
 );
-const SUPERSEDED: (&str, &str) = ("superseded", "the [YSF Network] value is used");
+const SUPERSEDED: (&str, &str) = ("superseded", "the [Network] value is used");
 const FCS_ON: (&str, &str) = ("fcs_always_on", "FerroSpot keeps FCS on (decision 31)");
 
-/// Where the network keys are, newest layout first.
-const NETWORK: [&str; 2] = ["YSF Network", "Network"];
+/// Where the network keys are, current layout first.
+const NETWORK: [&str; 2] = ["Network", "YSF Network"];
 
 /// Sections whose other keys FerroSpot renders itself.
 const OWN: [&str; 10] = [

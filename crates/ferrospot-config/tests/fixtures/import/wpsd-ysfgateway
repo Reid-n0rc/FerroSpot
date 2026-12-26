@@ -1,5 +1,5 @@
 # Synthetic WPSD-Classic-style ysfgateway (fake values only; #495), in the
-# older layout with the start-up reflector under [Network].
+# current layout, with the start-up reflector under [Network].
 [General]
 Callsign=N0CALL
 Suffix=nd

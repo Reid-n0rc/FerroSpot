@@ -21,7 +21,7 @@ struct YsfTable {
     ysf: Ysf,
 }
 
-/// The older layout: `Startup` and the rest under `[Network]`.
+/// The current layout: `Startup` and the rest under `[Network]`.
 #[test]
 fn wpsd_file_maps_to_the_expected_settings() {
     let (ysf, report) = run(WPSD);
@@ -48,10 +48,10 @@ fn wpsd_file_maps_to_the_expected_settings() {
     assert_eq!(paths, [] as [&str; 0]);
 }
 
-/// The newer layout: `Startup` under `[YSF Network]`, which wins over a
-/// `[Network]` one.
+/// `[Network]` is where `YSFGateway` reads `Startup`, so it wins over a
+/// leftover `[YSF Network]` one; a file with only the old layout still maps.
 #[test]
-fn startup_is_read_from_ysf_network_first() {
+fn startup_is_read_from_network_first() {
     let (ysf, report) = run("[YSF Network]\nStartup=FCS00290\nEnable=1\n");
     assert_eq!(ysf.startup.as_deref(), Some("FCS00290"));
     assert!(
@@ -60,12 +60,12 @@ fn startup_is_read_from_ysf_network_first() {
             .contains("[YSF Network] Startup: mapped to ysf.startup\n")
     );
 
-    let (ysf, report) = run("[Network]\nStartup=US-Old\n[YSF Network]\nStartup=US-New\n");
+    let (ysf, report) = run("[YSF Network]\nStartup=US-Old\n[Network]\nStartup=US-New\n");
     assert_eq!(ysf.startup.as_deref(), Some("US-New"));
     assert!(
         report
             .to_string()
-            .contains("[Network] Startup: ignored (superseded): the [YSF Network] value is used\n")
+            .contains("[YSF Network] Startup: ignored (superseded): the [Network] value is used\n")
     );
     // An empty Startup links nothing at start.
     let (ysf, _) = run("[Network]\nStartup=\n");
