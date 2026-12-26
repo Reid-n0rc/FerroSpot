@@ -41,12 +41,13 @@ describe('grid layout store (#426)', () => {
       expect(i.x + i.w).toBeLessThanOrEqual(COLUMNS.desktopNarrow)
       expect(i.w).toBeGreaterThanOrEqual(specIn(GRID_SPECS[i.id]!, 8).minW)
     }
-    expect(at(narrow.items, 'networks')).toEqual(card('networks', 0, 16, 2, 8))
+    expect(at(narrow.items, 'networks')).toEqual(card('networks', 0, 17, 2, 7))
+    expect(at(narrow.items, 'modes')).toEqual(card('modes', 2, 17, 2, 7))
   })
 
   it('places cards that have no default slot in the first free spot', () => {
     const specs = { now: GRID_SPECS.now!, extra: { w: 6, h: 2, minW: 1, minH: 1 } }
-    expect(defaultGrid(specs, 'desktop').items).toEqual([card('extra', 0, 0, 6, 2), card('now', 6, 0, 6, 6)])
+    expect(defaultGrid(specs, 'desktop').items).toEqual([card('extra', 0, 0, 6, 2), card('now', 6, 0, 6, 13)])
   })
 
   it('round-trips a layout through storage', () => {
@@ -140,7 +141,7 @@ describe('grid layout store (#426)', () => {
     expect(out).toEqual(migrateV1(['now', 'activity'], ['radio'], GRID_SPECS, 12))
     expect(out.hidden).toEqual(['radio'])
     expect(at(out.items, 'radio')).toBeUndefined()
-    expect(out.items.slice(0, 2)).toEqual([card('now', 0, 0, 6, 6), card('activity', 6, 0, 6, 16)])
+    expect(out.items.slice(0, 2)).toEqual([card('now', 0, 0, 6, 13), card('activity', 6, 0, 6, 17)])
     expect(out.items).toHaveLength(Object.keys(GRID_SPECS).length - 1)
     expect(compactUp(out.items)).toEqual(out.items)
     expect(parseGrid('{"order":[]}', GRID_SPECS, 12, fallback).hidden).toEqual([])
@@ -153,14 +154,14 @@ describe('grid layout store (#426)', () => {
     expect(hideCard(hidden, 'activity').hidden).toEqual(['activity'])
     const shown = showCard(hidden, 'activity', GRID_SPECS, 12)
     expect(shown.hidden).toEqual([])
-    expect(at(shown.items, 'activity')).toEqual(card('activity', 0, 18, 6, 16))
+    expect(at(shown.items, 'activity')).toEqual(card('activity', 0, 37, 6, 17))
   })
 
   it('draws folded cards at their header and leaves out cards whose mode is off', () => {
     const folded = viewItems(wide.items, { folded: ['activity'], foldedRows: 2 })
     expect(at(folded, 'activity')?.h).toBe(2)
     expect(at(folded, 'networks')?.y).toBe(2) // under it, moved up
-    expect(at(folded, 'radio')?.y).toBe(6) // other columns stay
+    expect(at(folded, 'radio')?.y).toBe(13) // other columns stay
     // Unfolding draws the stored layout again.
     expect(viewItems(wide.items, {})).toEqual(wide.items)
     const off = viewItems(wide.items, { absent: ['satellites'] })
@@ -168,6 +169,6 @@ describe('grid layout store (#426)', () => {
     expect(at(off, 'services')?.y).toBe(24)
     expect(viewItems(wide.items, { folded: ['now'] }).find((i) => i.id === 'now')?.h).toBe(2)
     // A header taller than the card never makes a folded card grow.
-    expect(at(viewItems(wide.items, { folded: ['now'], foldedRows: 9 }), 'now')?.h).toBe(6)
+    expect(at(viewItems(wide.items, { folded: ['now'], foldedRows: 20 }), 'now')?.h).toBe(13)
   })
 })

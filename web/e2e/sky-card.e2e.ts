@@ -108,12 +108,14 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await page.goto(TARGETS.sim + '/')
         const now = page.locator('[data-card="now"] .card')
         await expect(now).toHaveCount(1, { timeout: 30_000 })
-        // Pin the grid's columns to the rig's width, whatever the sidebar
+        // Pin the cards to the rig's column width, whatever their cells
         // (through the CSSOM: the page's CSP forbids an injected stylesheet).
-        if (v.column)
+        if (v.column) {
+          await expect(page.locator('.grid > [data-card="satellites"]')).toHaveCount(1)
           await page.evaluate((px) => {
-            document.querySelector<HTMLElement>('.grid')!.style.gridTemplateColumns = `repeat(auto-fill, ${px}px)`
+            for (const slot of document.querySelectorAll<HTMLElement>('.grid > [data-card]')) slot.style.width = `${px}px`
           }, v.column)
+        }
 
         // Now: the whole name and location, wrapped rather than cut, and the
         // right-aligned "Before that" times stay in.

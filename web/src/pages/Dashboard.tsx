@@ -1,36 +1,46 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
 import { useAvailableCards } from '../dashboard/availability.ts'
 import FirstStart from '../dashboard/FirstStart.tsx'
 import { LiveCard } from '../dashboard/live.tsx'
 import { migrateSatellitesPref } from '../dashboard/migrate.ts'
 import { t } from '../i18n/index.ts'
 import { focusAfterHide, focusAfterShow } from '../dashboard/editFocus.ts'
-import { useMasonry } from '../dashboard/masonry.ts'
-import { applyTileBounds, clearTileBounds, measureSlot, onTileScroll, pagerBounds, type SlotSize } from '../dashboard/tileScroll.ts'
+import { COLUMNS } from '../dashboard/grid/breakpoints.ts'
+import { GRID_SPECS, hideCard, showCard, type GridLayout, type Specs } from '../dashboard/grid/store.ts'
+import { useGridBreakpoint } from '../dashboard/grid/useBreakpoint.ts'
+import { fitRows } from '../dashboard/grid/pointer.ts'
+import { cellStyle, drawnItems, FOLDED_LIMITS, moveCard, serializeStored, storedGrid } from '../dashboard/grid/view.ts'
+import {
+  applyTileBounds,
+  clearTileBounds,
+  foldedHeight,
+  markCellOverflow,
+  measureSlot,
+  onTileScroll,
+  pagerBounds,
+  type SlotSize,
+} from '../dashboard/tileScroll.ts'
 import {
   CARD_IDS,
   CARDS,
-  defaultLayout,
+  cardsFor,
   defaultPaged,
   hidePaged,
-  loadLayout,
   loadPage,
   loadPaged,
-  moveBy,
   moveInPage,
-  moveTo,
   moveToPage,
   packHeight,
   packPages,
   pageLabel,
   pagerColumns,
-  saveLayout,
+  readLayout,
   savePage,
   savePaged,
   showPaged,
   variantOf,
+  writeLayout,
   type CardId,
-  type Layout,
   type PagedDevice,
   type PagedLayout,
   type Variant,
@@ -198,46 +208,134 @@ function Toolbar({
   )
 }
 
-// --- Desktop: the rearrangeable grid ------------------------------------------
+// --- Desktop: the grid of placed cards (#426) -----------------------------------
+
+/** The cards the desktop grid can show, with their sizes and limits. */
+const DESKTOP_SPECS: Specs = Object.fromEntries(cardsFor('desktop').map((id) => [id, GRID_SPECS[id]!]))
+
+/** The cards that are folded now, with the rows each one's header takes,
+ * read from what is drawn: each card keeps its own fold (some open for a
+ * problem), and the page reads no live data (#35). Read before the first
+ * paint, so the first frame is the final one. A header wraps to more lines
+ * in a narrow card, so it is measured, and again when its size changes: in
+ * a ResizeObserver's report, which comes once the browser has laid the page
+ * out and before it paints, never in the effect itself, which would force a
+ * layout of the whole page inside React's first render (#267). */
+function useFolded(grid: RefObject<HTMLElement | null>, editing: boolean): Readonly<Record<string, number>> {
+  const [folded, setFolded] = useState<Readonly<Record<string, number>>>({})
+  useLayoutEffect(() => {
+    const el = grid.current
+    if (!el) return
+    const slots = () => [...el.querySelectorAll<HTMLElement>(':scope > [data-card]')]
+    // The rows each folded header was last measured at.
+    const measured = new Map<string, number>()
+    const read = () => {
+      const next: Record<string, number> = {}
+      for (const slot of slots()) {
+        const id = slot.dataset.card!
+        const header = slot.querySelector('.tile[data-collapsed] > .tile-header')
+        if (header) {
+          // Its first report measures it, before the frame is painted.
+          headers?.observe(header)
+          next[id] = measured.get(id) ?? FOLDED_LIMITS.minH
+        } else measured.delete(id)
+      }
+      setFolded((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
+    }
+    const measure = () => {
+      const style = getComputedStyle(el)
+      const metrics = { rowHeight: Number.parseFloat(style.gridAutoRows) || 0, gap: Number.parseFloat(style.rowGap) || 0 }
+      if (metrics.rowHeight <= 0) return
+      for (const slot of slots()) {
+        if (slot.querySelector('.tile[data-collapsed]')) measured.set(slot.dataset.card!, fitRows(foldedHeight(slot), metrics, FOLDED_LIMITS))
+      }
+      read()
+    }
+    const headers = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : undefined
+    read()
+    if (typeof MutationObserver !== 'function') return () => headers?.disconnect()
+    // A fold, a card shown or hidden, and a card that arrives later (the
+    // lazy Satellites card draws into a slot that is already there).
+    // Two observers, so live data drawn inside a card never runs the read.
+    const folds = new MutationObserver(read)
+    folds.observe(el, { subtree: true, attributes: true, attributeFilter: ['data-collapsed'] })
+    const arrivals = new MutationObserver(() => {
+      slots().forEach((slot) => arrivals.observe(slot, { childList: true }))
+      read()
+    })
+    arrivals.observe(el, { childList: true })
+    slots().forEach((slot) => arrivals.observe(slot, { childList: true }))
+    return () => {
+      headers?.disconnect()
+      folds.disconnect()
+      arrivals.disconnect()
+    }
+    // Editing puts the edit bar over each card: measured again.
+  }, [grid, editing])
+  return folded
+}
+
+/** A card taller than its cell scrolls inside it (decision 90): its body is
+ * marked as the scroll region while it overflows, with the fade at its foot.
+ * Only reads sizes; no card is placed or moved by it. */
+function useCellScroll(grid: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const el = grid.current
+    if (!el || typeof ResizeObserver !== 'function') return
+    const mark = () => el.querySelectorAll<HTMLElement>(':scope > [data-card]').forEach(markCellOverflow)
+    const sizes = new ResizeObserver(mark)
+    const watch = () => {
+      el.querySelectorAll('.tile-body-inner, .tile-body-inner > *').forEach((part) => sizes.observe(part))
+      el.querySelectorAll(':scope > [data-card], .tile-body-inner').forEach((box) => arrivals.observe(box, { childList: true }))
+    }
+    const arrivals = new MutationObserver(() => {
+      watch()
+      mark()
+    })
+    arrivals.observe(el, { childList: true })
+    watch()
+    el.addEventListener('scroll', onTileScroll, true)
+    return () => {
+      sizes.disconnect()
+      arrivals.disconnect()
+      el.removeEventListener('scroll', onTileScroll, true)
+    }
+  }, [grid])
+}
 
 function DesktopGrid({ render, revision }: { render: RenderCard; revision: number }) {
-  const [layout, setLayoutState] = useState<Layout>(() => loadLayout(window.localStorage))
+  // Kept as stored: nothing is the station default grid (grid/view.ts).
+  const [raw, setRaw] = useState(() => readLayout(window.localStorage))
   const [seen, setSeen] = useState(revision)
   if (seen !== revision) {
     // A layout from the hotspot replaced this browser's (set during render,
-    // so the old order is never painted).
+    // so the old one is never painted).
     setSeen(revision)
-    setLayoutState(loadLayout(window.localStorage))
+    setRaw(readLayout(window.localStorage))
   }
   const [editing, setEditing] = useState(false)
-  const [dragging, setDragging] = useState<CardId | null>(null)
   const grid = useRef<HTMLDivElement>(null)
   const toolbar = useRef<HTMLDivElement>(null)
   const { said, hid, shown } = useEditFocus(toolbar, editing)
   const available = useAvailableCards()
-  useMasonry(grid)
-  const setLayout = (next: Layout) => {
-    saveLayout(window.localStorage, next)
-    setLayoutState(next)
+  const breakpoint = useGridBreakpoint()
+  const folded = useFolded(grid, editing)
+  useCellScroll(grid)
+  const wide = useMemo(() => storedGrid(raw, DESKTOP_SPECS), [raw])
+  const setLayout = (next: GridLayout | null) => {
+    const stored = next && serializeStored(next)
+    writeLayout(window.localStorage, stored)
+    setRaw(stored)
     layoutChanged()
   }
   // A card the hotspot can't show now keeps its slot, drawn nowhere.
-  const visible = layout.order.filter((id) => !layout.hidden.includes(id) && available.includes(id))
-  const showable = layout.hidden.filter((id) => available.includes(id))
-
-  const onPointerDown = (id: CardId) => (e: PointerEvent<HTMLElement>) => {
-    e.currentTarget.setPointerCapture?.(e.pointerId)
-    setDragging(id)
-  }
-  const onPointerMove = (e: PointerEvent<HTMLElement>) => {
-    if (!dragging) return
-    const over = document.elementFromPoint?.(e.clientX, e.clientY)?.closest<HTMLElement>('[data-card]')
-    const target = over?.dataset.card as CardId | undefined
-    if (target && target !== dragging) {
-      setLayout({ ...layout, order: moveTo(layout.order, dragging, layout.order.indexOf(target)) })
-    }
-  }
-  const endDrag = () => setDragging(null)
+  const absent = wide.items.map((i) => i.id).filter((id) => !available.includes(id as CardId))
+  const items = drawnItems(wide, breakpoint, DESKTOP_SPECS, {
+    absent,
+    folded,
+  })
+  const drawn = items.map((i) => i.id as CardId)
+  const showable = (wide.hidden as CardId[]).filter((id) => available.includes(id))
 
   return (
     <>
@@ -249,57 +347,66 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
         unavailable={unavailableOn('desktop', available)}
         said={said}
         onShow={(id) => {
-          setLayout({ ...layout, hidden: layout.hidden.filter((c) => c !== id) })
+          setLayout(showCard(wide, id, DESKTOP_SPECS, COLUMNS.desktop))
           shown(id, showable)
         }}
-        onReset={() => setLayout(defaultLayout())}
+        onReset={() => setLayout(null)}
       />
       <FirstStart />
-      <div className="grid" ref={grid} data-editing={editing || undefined}>
-        {visible.map((id, i) => (
-          <div
-            key={id}
-            className={`card-slot slot-${id}`}
-            data-card={id}
-            data-span={id === 'activity' ? 2 : undefined}
-            data-dragging={dragging === id || undefined}
-          >
-            {editing && (
-              <div className="edit-bar">
-                <button
-                  type="button"
-                  className="icon-button drag-handle"
-                  aria-label={`Drag ${CARDS[id].title}`}
-                  title="Drag to move"
-                  onPointerDown={onPointerDown(id)}
-                  onPointerMove={onPointerMove}
-                  onPointerUp={endDrag}
-                  onPointerCancel={endDrag}
-                >
-                  <Icon name="grip" />
-                </button>
-                <span className="edit-title">{CARDS[id].title}</span>
-                <IconButton icon="up" label={`Move ${CARDS[id].title} up`} disabled={i === 0} onClick={() => setLayout({ ...layout, order: moveBy(layout, id, -1, available) })} />
-                <IconButton
-                  icon="down"
-                  label={`Move ${CARDS[id].title} down`}
-                  disabled={i === visible.length - 1}
-                  onClick={() => setLayout({ ...layout, order: moveBy(layout, id, 1, available) })}
-                />
-                <IconButton
-                  icon="hide"
-                  label={`Hide ${CARDS[id].title}`}
-                  hides={id}
-                  onClick={() => {
-                    setLayout({ ...layout, hidden: [...layout.hidden, id] })
-                    hid(id, visible)
-                  }}
-                />
-              </div>
-            )}
-            {render(id, 'full')}
-          </div>
-        ))}
+      <div
+        className="grid"
+        ref={grid}
+        data-editing={editing || undefined}
+        data-breakpoint={breakpoint}
+        style={{ '--grid-columns': COLUMNS[breakpoint] } as CSSProperties}
+      >
+        {/* In reading order, so Tab and screen readers follow the grid
+            (WCAG 1.3.2, 2.4.3). */}
+        {items.map((item) => {
+          const id = item.id as CardId
+          // Until the grid's own move and resize controls (#426, later
+          // parts): a step up or down on the wide layout.
+          const up = editing ? moveCard(wide, id, -1, absent, DESKTOP_SPECS) : null
+          const down = editing ? moveCard(wide, id, 1, absent, DESKTOP_SPECS) : null
+          return (
+            <div
+              key={id}
+              className={`card-slot slot-${id}`}
+              data-card={id}
+              // The narrow grid's narrowest card: its rows stack (index.css).
+              data-tight={(breakpoint === 'desktopNarrow' && item.w <= 2) || undefined}
+              style={cellStyle(item)}
+            >
+              {editing && (
+                <div className="edit-bar">
+                  <span className="edit-title">{CARDS[id].title}</span>
+                  <IconButton
+                    icon="up"
+                    label={`Move ${CARDS[id].title} up`}
+                    disabled={!up}
+                    onClick={() => setLayout(up)}
+                  />
+                  <IconButton
+                    icon="down"
+                    label={`Move ${CARDS[id].title} down`}
+                    disabled={!down}
+                    onClick={() => setLayout(down)}
+                  />
+                  <IconButton
+                    icon="hide"
+                    label={`Hide ${CARDS[id].title}`}
+                    hides={id}
+                    onClick={() => {
+                      setLayout(hideCard(wide, id))
+                      hid(id, drawn)
+                    }}
+                  />
+                </div>
+              )}
+              {render(id, 'full')}
+            </div>
+          )
+        })}
       </div>
     </>
   )

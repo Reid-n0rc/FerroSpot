@@ -155,7 +155,7 @@ describe('cards (desktop)', () => {
     render(<App />)
     feed()
     const titles = [...document.querySelectorAll('.card-slot h2')].map((h) => h.textContent)
-    expect(titles).toEqual(['Now', 'Activity', 'Radio', 'Modes', 'Networks', 'Services', 'System health'])
+    expect(titles).toEqual(['Activity', 'Now', 'Radio', 'Networks', 'Modes', 'Services', 'System health'])
   })
 
   it('shows the live caller large in Now, with on-air time, RSSI and BER', () => {
@@ -716,21 +716,26 @@ describe('desktop layout manager', () => {
     expect(screen.queryByRole('button', { name: 'Move Now down' })).toBeNull()
     edit()
     expect(screen.getByRole('button', { name: 'Done' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: 'Move Now up' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Move System health down' })).toBeDisabled()
+    // Nothing to pass in the top row, or under the last card of a column.
+    for (const name of ['Move Activity up', 'Move Now up', 'Move System health down', 'Move Services down']) {
+      expect(screen.getByRole('button', { name })).toBeDisabled()
+    }
     fireEvent.click(screen.getByRole('button', { name: 'Move Now down' }))
-    expect(titles().slice(0, 2)).toEqual(['Activity', 'Now'])
+    expect(titles().slice(0, 3)).toEqual(['Activity', 'Radio', 'Networks'])
     fireEvent.click(screen.getByRole('button', { name: 'Move Now up' }))
-    expect(titles().slice(0, 2)).toEqual(['Now', 'Activity'])
+    expect(titles().slice(0, 3)).toEqual(['Activity', 'Now', 'Radio'])
     fireEvent.click(screen.getByRole('button', { name: 'Hide Radio' }))
     expect(titles()).not.toContain('Radio')
     expect(JSON.parse(window.localStorage.getItem(layoutKey('desktop')) ?? '{}').hidden).toEqual(['radio'])
     fireEvent.click(screen.getByRole('button', { name: 'Show Radio' }))
     expect(titles()).toContain('Radio')
+    // Shown again, it takes the first free spot.
+    const radio = JSON.parse(window.localStorage.getItem(layoutKey('desktop'))!).items.find((i: { id: string }) => i.id === 'radio')
+    expect(radio).toEqual({ id: 'radio', x: 6, y: 22, w: 6, h: 18 })
     fireEvent.click(screen.getByRole('button', { name: 'Move Services up' }))
-    expect(titles()[4]).toBe('Services')
+    expect(titles().indexOf('Services')).toBeLessThan(titles().indexOf('Networks'))
     fireEvent.click(screen.getByRole('button', { name: 'Reset layout' }))
-    expect(titles()).toEqual(['Now', 'Activity', 'Radio', 'Modes', 'Networks', 'Services', 'System health'])
+    expect(titles()).toEqual(['Activity', 'Now', 'Radio', 'Networks', 'Modes', 'Services', 'System health'])
     expect(window.localStorage.getItem(layoutKey('desktop'))).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     expect(screen.queryByRole('button', { name: 'Reset layout' })).toBeNull()
@@ -774,22 +779,22 @@ describe('desktop layout manager', () => {
     }
     const status = () => within(document.querySelector<HTMLElement>('.dash-toolbar')!).getByRole('status')
     expect(status()).toHaveTextContent(/^$/)
-    // The next card's Hide button.
+    // The next card's Hide button, as the grid reads.
     hide('Radio')
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide Modes' }))
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide Networks' }))
     expect(status()).toHaveTextContent('Radio hidden. Show it again from Add card')
     // The last card: the one before it.
-    hide('System health')
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide Services' }))
-    expect(status()).toHaveTextContent('System health hidden. Show it again from Add card')
-    // The last card left: its new Show chip.
-    for (const name of ['Now', 'Activity', 'Modes', 'Networks']) hide(name)
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide Services' }))
     hide('Services')
-    expect(document.activeElement).toBe(
-      within(screen.getByRole('group', { name: 'Add card' })).getByRole('button', { name: 'Show Services' }),
-    )
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide Modes' }))
     expect(status()).toHaveTextContent('Services hidden. Show it again from Add card')
+    // The last card left: its new Show chip.
+    for (const name of ['Now', 'Activity', 'Networks', 'System health']) hide(name)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide Modes' }))
+    hide('Modes')
+    expect(document.activeElement).toBe(
+      within(screen.getByRole('group', { name: 'Add card' })).getByRole('button', { name: 'Show Modes' }),
+    )
+    expect(status()).toHaveTextContent('Modes hidden. Show it again from Add card')
     // Done empties the status line, and the next edit session starts silent.
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     expect(status()).toHaveTextContent(/^$/)
@@ -814,31 +819,145 @@ describe('desktop layout manager', () => {
     expect(titles()).toEqual(['System health', 'Now', 'Activity', 'Radio', 'Modes', 'Networks'])
   })
 
-  it('drags a card by its handle with pointer events', () => {
+  it('places every card by its cell, in reading order, and stores the cells with the order beside them (#426)', () => {
     render(<App />)
     feed()
+    const grid = document.querySelector<HTMLElement>('.grid')!
+    expect(grid).toHaveAttribute('data-breakpoint', 'desktop')
+    expect(grid.style.getPropertyValue('--grid-columns')).toBe('12')
+    const cell = (id: string) => {
+      const slot = document.querySelector<HTMLElement>(`[data-card="${id}"]`)!
+      return [slot.style.gridColumn, slot.style.gridRow]
+    }
+    expect(cell('activity')).toEqual(['1 / span 6', '1 / span 17'])
+    expect(cell('radio')).toEqual(['7 / span 6', '14 / span 18'])
+    expect(cell('modes')).toEqual(['4 / span 3', '18 / span 7'])
+    // No drag handle until the grid's own (a later part of #426).
     edit()
-    const handle = screen.getByRole('button', { name: 'Drag Services' })
-    const target = document.querySelector('[data-card="activity"]') as HTMLElement
-    const at = vi.fn((): Element | null => target)
-    document.elementFromPoint = at
-    // Moving without a drag in progress does nothing.
-    fireEvent.pointerMove(handle, { clientX: 5, clientY: 5 })
-    expect(titles()[5]).toBe('Services')
-    fireEvent.pointerDown(handle, { pointerId: 1 })
-    expect(handle.closest('[data-card]')).toHaveAttribute('data-dragging', 'true')
-    fireEvent.pointerMove(handle, { clientX: 10, clientY: 10 })
-    expect(titles().slice(0, 3)).toEqual(['Now', 'Services', 'Activity'])
-    // Over itself or outside any card: no change.
-    at.mockReturnValue(handle)
-    fireEvent.pointerMove(handle, { clientX: 11, clientY: 11 })
-    at.mockReturnValue(null)
-    fireEvent.pointerMove(handle, { clientX: 12, clientY: 12 })
-    expect(titles().slice(0, 3)).toEqual(['Now', 'Services', 'Activity'])
-    fireEvent.pointerUp(handle)
-    expect(handle.closest('[data-card]')).not.toHaveAttribute('data-dragging')
-    expect(JSON.parse(window.localStorage.getItem(layoutKey('desktop')) ?? '{}').order[1]).toBe('services')
+    expect(screen.queryByRole('button', { name: /^Drag/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Move Radio up' }))
+    expect(cell('radio')).toEqual(['7 / span 6', '1 / span 18'])
+    expect(cell('now')).toEqual(['7 / span 6', '19 / span 13'])
+    const stored = JSON.parse(window.localStorage.getItem(layoutKey('desktop'))!)
+    expect(stored.version).toBe(2)
+    expect(stored.items[1]).toEqual({ id: 'radio', x: 6, y: 0, w: 6, h: 18 })
+    expect(stored.order.slice(0, 2)).toEqual(['activity', 'radio'])
   })
+
+  it('draws the narrow grid below 1200 px: 8 columns, the wide layout scaled, its narrowest cards marked', () => {
+    mockViewport(1100)
+    render(<App />)
+    feed()
+    const grid = document.querySelector<HTMLElement>('.grid')!
+    expect(grid).toHaveAttribute('data-breakpoint', 'desktopNarrow')
+    expect(grid.style.getPropertyValue('--grid-columns')).toBe('8')
+    const slot = (id: string) => document.querySelector<HTMLElement>(`[data-card="${id}"]`)!
+    expect(slot('activity').style.gridColumn).toBe('1 / span 4')
+    expect(slot('modes').style.gridColumn).toBe('3 / span 2')
+    expect(slot('modes')).toHaveAttribute('data-tight')
+    expect(slot('activity')).not.toHaveAttribute('data-tight')
+  })
+
+  it('draws a folded card at its header, and moves up only the cards under it (decision 48)', async () => {
+    render(<App />)
+    feed()
+    const row = (id: string) => document.querySelector<HTMLElement>(`[data-card="${id}"]`)!.style.gridRow
+    // System health is folded while healthy.
+    expect(row('health')).toBe('32 / span 2')
+    expect(row('networks')).toBe('18 / span 7')
+    // The grid reads the fold from what is drawn (a MutationObserver).
+    const fold = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Activity details' }))
+      await act(async () => {})
+    }
+    await fold()
+    expect(row('activity')).toBe('1 / span 2')
+    expect(row('networks')).toBe('3 / span 7')
+    expect(row('radio')).toBe('14 / span 18')
+    await fold()
+    expect(row('activity')).toBe('1 / span 17')
+    expect(row('networks')).toBe('18 / span 7')
+  })
+
+  it('gives a folded card the rows its header takes, and follows the header when it wraps', () => {
+    const observers: { cb: () => void; seen: Element[] }[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        seen: Element[] = []
+        constructor(cb: () => void) {
+          observers.push({ cb, seen: this.seen })
+        }
+        observe(el: Element) {
+          this.seen.push(el)
+        }
+        disconnect() {}
+      },
+    )
+    const real = window.getComputedStyle.bind(window)
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el: Element, pseudo?: string | null) =>
+      el.classList.contains('grid') ? ({ gridAutoRows: '24px', rowGap: '16px' } as CSSStyleDeclaration) : real(el, pseudo),
+    )
+    let header = 100
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('tile-header') ? header : 0
+    })
+    render(<App />)
+    feed()
+    const health = document.querySelector<HTMLElement>('[data-card="health"]')!
+    // Two rows until the header's first size report, which comes before the paint.
+    expect(health.style.gridRow).toBe('32 / span 2')
+    const sizes = observers.find((o) => o.seen.includes(health.querySelector('.tile-header')!))!
+    // Three lines of pills: 100 px and the gap take three 24 px rows.
+    act(() => sizes.cb())
+    expect(health.style.gridRow).toBe('32 / span 3')
+    header = 22
+    act(() => sizes.cb())
+    expect(health.style.gridRow).toBe('32 / span 2')
+  })
+
+  it('marks a card taller than its cell as a scroll region, and keeps the fade in step', () => {
+    const observers: { cb: () => void; seen: Element[] }[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        seen: Element[] = []
+        constructor(cb: () => void) {
+          observers.push({ cb, seen: this.seen })
+        }
+        observe(el: Element) {
+          this.seen.push(el)
+        }
+        disconnect() {}
+      },
+    )
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200)
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.closest('[data-card="radio"]') ? 500 : 200
+    })
+    const { unmount } = render(<App />)
+    feed()
+    const body = (id: string) => document.querySelector<HTMLElement>(`[data-card="${id}"] .tile-body-inner`)!
+    const sizes = observers.find((o) => o.seen.includes(body('radio')))!
+    expect(sizes).toBeDefined()
+    act(() => sizes.cb())
+    expect(body('radio')).toHaveAttribute('role', 'region')
+    expect(body('radio')).toHaveAttribute('aria-label', 'Radio, more to scroll')
+    expect(body('radio')).toHaveAttribute('tabindex', '0')
+    expect(body('radio')).toHaveAttribute('data-more')
+    expect(body('radio').style.getPropertyValue('--tile-room')).toBe('200px')
+    expect(body('modes')).not.toHaveAttribute('role')
+    // Without the grid's row height (no CSS here) a folded header isn't measured.
+    const health = document.querySelector<HTMLElement>('[data-card="health"]')!
+    act(() => observers.find((o) => o.seen.includes(health.querySelector('.tile-header')!))!.cb())
+    expect(health.style.gridRow).toBe('32 / span 2')
+    // Scrolled to its end: no fade.
+    body('radio').scrollTop = 300
+    fireEvent.scroll(body('radio'))
+    expect(body('radio')).not.toHaveAttribute('data-more')
+    unmount()
+  })
+
 })
 
 describe('optional cards and Add card (#296 part B)', () => {
@@ -851,7 +970,7 @@ describe('optional cards and Add card (#296 part B)', () => {
     render(<App />)
     feed()
     // Not offered: not drawn, and its chunk is not loaded.
-    expect(titles()).toEqual(['now', 'activity', 'radio', 'modes', 'networks', 'services', 'health'])
+    expect(titles()).toEqual(['now', 'radio', 'activity', 'health', 'modes', 'networks', 'services'])
     expect(screen.queryByRole('region', { name: 'Satellites' })).toBeNull()
     edit()
     expect(screen.getByTestId('cards-unavailable')).toHaveTextContent(
@@ -862,17 +981,17 @@ describe('optional cards and Add card (#296 part B)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Move Activity up' }))
     expect(JSON.parse(window.localStorage.getItem(layoutKey('desktop'))!).order.slice(0, 3)).toEqual([
       'activity',
-      'now',
       'satellites',
+      'now',
     ])
     // Offered again: back where it was, with its own move and hide buttons.
     offer(true)
-    expect(titles().slice(0, 3)).toEqual(['activity', 'now', 'satellites'])
+    expect(titles().slice(0, 3)).toEqual(['activity', 'satellites', 'now'])
     expect(await screen.findByRole('region', { name: 'Satellites' })).toBeInTheDocument()
     expect(screen.queryByTestId('cards-unavailable')).toBeNull()
     expect(screen.getByRole('button', { name: 'Hide Satellites' })).toBeInTheDocument()
     offer(false)
-    expect(titles().slice(0, 2)).toEqual(['activity', 'now'])
+    expect(titles().slice(0, 2)).toEqual(['activity', 'radio'])
   })
 
   it('draws the offered card waiting for gpsd, keeping its height, before any fix or connection', async () => {
@@ -1275,7 +1394,7 @@ describe('layouts on the hotspot (#296)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Move Radio up' }))
     await act(() => vi.advanceTimersByTimeAsync(SAVE_DELAY_MS))
     const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT')
-    expect(JSON.parse(put![1]!.body as string).desktop.order.slice(0, 4)).toEqual(['activity', 'aprs', 'radio', 'now'])
+    expect(JSON.parse(put![1]!.body as string).desktop.order.slice(0, 4)).toEqual(['activity', 'aprs', 'radio', 'modes'])
     vi.useRealTimers()
   })
 

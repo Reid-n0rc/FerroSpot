@@ -15,30 +15,35 @@ export interface GridLayout {
 }
 
 /** Default sizes and limits, in the wide grid's cells. Rows are the grid's
- * row token (about 24 px). */
+ * row token (about 24 px) with the card gap between them. The default
+ * heights are what each card's content takes at its default width on the
+ * demo hotspot (measured at 1280 to 1830 px, Now with a call on air), so
+ * nothing scrolls inside a card until it holds more than that. */
 export const GRID_SPECS: Readonly<Record<string, GridSpec>> = {
-  now: { w: 6, h: 6, minW: 3, minH: 4 },
-  activity: { w: 6, h: 16, minW: 4, minH: 8 },
-  radio: { w: 6, h: 10, minW: 3, minH: 5 },
-  modes: { w: 6, h: 8, minW: 3, minH: 4 },
-  networks: { w: 3, h: 8, minW: 3, minH: 4 },
-  services: { w: 6, h: 10, minW: 3, minH: 4 },
-  health: { w: 3, h: 8, minW: 3, minH: 5 },
-  satellites: { w: 6, h: 10, minW: 3, minH: 6 },
+  now: { w: 6, h: 13, minW: 3, minH: 4 },
+  activity: { w: 6, h: 17, minW: 4, minH: 8 },
+  radio: { w: 6, h: 18, minW: 3, minH: 5 },
+  modes: { w: 3, h: 7, minW: 3, minH: 4 },
+  networks: { w: 3, h: 7, minW: 3, minH: 4 },
+  services: { w: 6, h: 11, minW: 3, minH: 4 },
+  health: { w: 6, h: 9, minW: 3, minH: 5 },
+  satellites: { w: 6, h: 19, minW: 3, minH: 6 },
 }
 
 /** The station default (wide grid), following the maintainer's width rule:
- * Networks and System health side by side under Activity fill its width,
- * Satellites under them takes it again. */
+ * two halves; Networks and Modes side by side under Activity fill its
+ * width, and Services under them takes it again. System health is last in
+ * its half, so when it opens for a problem no card moves. Satellites, which
+ * few hotspots have, is last in the other. */
 export const DEFAULT_ITEMS: readonly Item[] = [
-  { id: 'activity', x: 0, y: 0, w: 6, h: 16 },
-  { id: 'now', x: 6, y: 0, w: 6, h: 6 },
-  { id: 'radio', x: 6, y: 6, w: 6, h: 10 },
-  { id: 'networks', x: 0, y: 16, w: 3, h: 8 },
-  { id: 'health', x: 3, y: 16, w: 3, h: 8 },
-  { id: 'modes', x: 6, y: 16, w: 6, h: 8 },
-  { id: 'satellites', x: 0, y: 24, w: 6, h: 10 },
-  { id: 'services', x: 6, y: 24, w: 6, h: 10 },
+  { id: 'activity', x: 0, y: 0, w: 6, h: 17 },
+  { id: 'now', x: 6, y: 0, w: 6, h: 13 },
+  { id: 'radio', x: 6, y: 13, w: 6, h: 18 },
+  { id: 'networks', x: 0, y: 17, w: 3, h: 7 },
+  { id: 'modes', x: 3, y: 17, w: 3, h: 7 },
+  { id: 'services', x: 0, y: 24, w: 6, h: 11 },
+  { id: 'health', x: 6, y: 31, w: 6, h: 9 },
+  { id: 'satellites', x: 0, y: 35, w: 6, h: 19 },
 ]
 
 /** The cards a layout is built from, in the registry's default order, with

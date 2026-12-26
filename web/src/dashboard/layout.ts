@@ -143,6 +143,16 @@ export function saveLayout(storage: Pick<Storage, 'setItem' | 'removeItem'>, lay
   write(storage, layoutKey('desktop'), isDefault(layout) ? null : JSON.stringify(layout))
 }
 
+/** The desktop layout as stored, unparsed: the grid (#426) reads and writes
+ * it through `grid/view.ts`. Nothing stored is the station default grid. */
+export const readLayout = (storage: Pick<Storage, 'getItem'>): string | null => read(storage, layoutKey('desktop'))
+
+/** Store the desktop grid as `grid/view.ts` wrote it; `null` (Reset layout)
+ * stores nothing. */
+export function writeLayout(storage: Pick<Storage, 'setItem' | 'removeItem'>, raw: string | null): void {
+  write(storage, layoutKey('desktop'), raw)
+}
+
 export const isDefault = (l: Layout) =>
   l.hidden.length === 0 && l.order.every((id, i) => id === CARD_IDS[i])
 

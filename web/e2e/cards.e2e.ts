@@ -16,6 +16,9 @@ const CARDS_KEY = 'ferrospot.dashboard.cards'
 
 /** Folded height: one header row, or two where the pills wrap in a narrow column. */
 const FOLDED_MAX = 80
+/** On the desktop grid (#426) a folded card is whole rows tall: two, or
+ * three where the pills wrap in a quarter-width card (104 px). */
+const FOLDED_MAX_GRID = 110
 
 async function openDashboard(page: Page) {
   await page.goto(`${TARGETS.sim}/`)
@@ -74,13 +77,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
       // Folded while healthy; open by itself while something needs a look.
       const degraded = (await health.getAttribute('data-degraded')) === 'true'
       await expect(page.getByRole('button', { name: 'System health details' })).toHaveAttribute('aria-expanded', String(degraded))
-      if (!degraded) expect((await health.boundingBox())!.height).toBeLessThan(FOLDED_MAX)
+      if (!degraded) expect((await health.boundingBox())!.height).toBeLessThan(FOLDED_MAX_GRID)
 
       const services = page.getByRole('region', { name: 'Services' })
       const open = (await services.boundingBox())!.height
       await setFolded(page, page.locator('body'), 'Services', true)
       const folded = (await services.boundingBox())!.height
-      expect(folded).toBeLessThan(Math.min(open, FOLDED_MAX))
+      expect(folded).toBeLessThan(Math.min(open, FOLDED_MAX_GRID))
       await expect(services.getByTestId('services-pills').locator('.pill')).not.toHaveCount(0)
       // The card under it moves up: folding leaves no hole. Polled: live
       // data keeps changing the other cards' heights.
@@ -107,7 +110,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       for (const name of ['Now', 'Activity', 'Radio', 'Modes', 'Networks', 'Services', 'System health']) {
         const card = page.getByRole('region', { name })
         await expect(card).toHaveAttribute('data-collapsed', 'true')
-        expect((await card.boundingBox())!.height).toBeLessThan(FOLDED_MAX)
+        expect((await card.boundingBox())!.height).toBeLessThan(FOLDED_MAX_GRID)
         await expect(card.locator('.tile-body')).toHaveAttribute('inert', '')
       }
       const radio = page.getByRole('region', { name: 'Radio', exact: true })

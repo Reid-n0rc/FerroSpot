@@ -142,19 +142,54 @@ export function applyTileBounds(
       const room = `${bound - size.chrome}px`
       if (body.style.getPropertyValue('--tile-room') !== room) body.style.setProperty('--tile-room', room)
     }
-    if (over === body.hasAttribute('data-overflow')) {
-      if (over) updateMore(body)
-      continue
-    }
-    if (over) {
-      const title = slot.querySelector('.tile-header h2')?.textContent ?? ''
-      body.setAttribute('data-overflow', '')
-      body.setAttribute('role', 'region')
-      body.setAttribute('aria-label', t('dashboard.tileScroll', { title }))
-      body.tabIndex = 0
-      updateMore(body)
-    } else clearBody(body)
+    setOverflow(slot, body, over)
   }
+}
+
+/** Makes `slot`'s body a named, focusable scroll region while it overflows,
+ * and a plain element again when it doesn't. */
+function setOverflow(slot: HTMLElement, body: HTMLElement, over: boolean): void {
+  if (over === body.hasAttribute('data-overflow')) {
+    if (over) updateMore(body)
+    return
+  }
+  if (over) {
+    const title = slot.querySelector('.tile-header h2')?.textContent ?? ''
+    body.setAttribute('data-overflow', '')
+    body.setAttribute('role', 'region')
+    body.setAttribute('aria-label', t('dashboard.tileScroll', { title }))
+    body.tabIndex = 0
+    updateMore(body)
+  } else clearBody(body)
+}
+
+/** The desktop grid (#426), where the stored layout gives each card its
+ * cell: a body taller than its cell becomes the scroll region, with the room
+ * it shows. Nothing is bounded or moved here; the grid already did that. */
+export function markCellOverflow(slot: HTMLElement): void {
+  const body = bodyOf(slot)
+  if (!body) return
+  const over = !slot.querySelector('.tile[data-collapsed]') && body.scrollHeight > body.clientHeight + 1
+  if (over) {
+    const room = `${body.clientHeight}px`
+    if (body.style.getPropertyValue('--tile-room') !== room) body.style.setProperty('--tile-room', room)
+  }
+  setOverflow(slot, body, over)
+}
+
+/** The height a slot needs for its folded tile (#426): the header, which
+ * wraps to more lines in a narrow card, the card's padding and border, and
+ * the edit bar over it while the layout is edited. */
+export function foldedHeight(slot: HTMLElement): number {
+  const card = slot.querySelector<HTMLElement>('.tile')
+  const header = card?.querySelector<HTMLElement>('.tile-header')
+  if (!card || !header) return 0
+  const px = (v: string) => Number.parseFloat(v) || 0
+  const style = getComputedStyle(card)
+  const bar = slot.querySelector<HTMLElement>('.edit-bar')
+  const edit = bar ? bar.offsetHeight + px(getComputedStyle(bar).marginBottom) : 0
+  const chrome = px(style.paddingTop) + px(style.paddingBottom) + px(style.borderTopWidth) + px(style.borderBottomWidth)
+  return edit + header.offsetHeight + chrome
 }
 
 function clearBody(body: HTMLElement) {

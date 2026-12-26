@@ -1,5 +1,27 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Taken for #426 part B1 (the desktop dashboard as a grid of placed cards,
+viewing; decision 132) on 2026-12-25 from `vite build --mode demo` of the
+branch on #768's head `172ebf9e`, Playwright 1.66 (Chromium, the pinned image,
+`--disable-dev-shm-usage`), reduced motion, signed in, UTC, clock 2026-12-23
+12:00:24Z (a DMR call on air), demo notice dismissed, 2× pixels, dark unless
+named light. Refreshed at 1280×800: `dashboard-desktop` and
+`dashboard-desktop-dark` (the default layout: Activity and Now on top, each
+half one width), `dashboard-edit-desktop` (the edit bars with Move up/down and
+Hide; the grid's own handles come with the next parts) and
+`dashboard-collapsed-desktop{,-light}` (Activity folded: only Networks, Modes
+and Services under it moved up). New: `dashboard-desktop-1440-{dark,light}` and
+`dashboard-desktop-1830-{dark,light}` (the whole page, the window grown to it:
+the same arrangement at both widths, the width rule visible),
+`dashboard-narrow-desktop` (1024×768 grown to the page: 8 columns, the wide
+layout scaled) and `dashboard-scroll-desktop` (1440×900, motion allowed: Radio
+set to 8 rows, scrolling inside under its header, with the fade). axe found
+nothing in any of them. **Not shot again:** the other `dashboard-*-desktop*`
+scenes (card states, M17, heartbeat, first start, problems, Satellites,
+`viewer-dashboard-desktop`, `forced-colors-dashboard-desktop`) still show the
+old arrangement around the card they are about; the cards themselves look the
+same.
+
 New for #713 part A1 (the short class: one column at natural height, the
 document scrolls; fs-ux's UI criteria lines 1 to 10, 13, 28, 29 and 39) on
 2026-12-24, from `vite build --mode demo` of the branch merged with `main` @
