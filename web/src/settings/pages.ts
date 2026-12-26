@@ -30,6 +30,7 @@ import StationIdWarning from './StationIdWarning.tsx'
 import { StationDmrFix } from './DmrFix.tsx'
 import FrequencySection from './radio/FrequencySection.tsx'
 import StartupSection from './ysf/StartupSection.tsx'
+import { preloadStartupPicker } from './ysf/pickerChunk.ts'
 import ScreenSection from './screen/ScreenSection.tsx'
 import { isNextion, isOled, layout3, ownPort } from './screen/display.ts'
 import { passwordAdvice, passwordHelp } from './networkLogin.ts'
@@ -111,6 +112,9 @@ export interface SectionSpec {
   fields: FieldSpec[]
   /** Draws this section instead of the generic fields (see the top). */
   render?: ComponentType<import('./Fields.tsx').SectionProps>
+  /** Starts the download of a lazy `render`'s chunk as soon as its page
+   * opens, before the config arrives (#671). */
+  preload?: () => Promise<void>
   /** Shown only while this holds, e.g. calibration only for a radio that
    * has some; hiding never touches the values. */
   when?: (doc: Doc) => boolean
@@ -344,6 +348,7 @@ export const PAGES: readonly PageSpec[] = [
         title: 'settings.networks.ysfTitle',
         // A searchable list from the host files, free text kept (#353).
         render: StartupSection,
+        preload: preloadStartupPicker,
         fields: [{ path: 'ysf.startup', label: 'settings.networks.startup', help: 'settings.networks.startupHelp', mono: true }],
       },
     ],
