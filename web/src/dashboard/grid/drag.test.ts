@@ -3,6 +3,7 @@ import { type Drag, dragTo, resizeBox } from './drag.ts'
 import { MAX_CARD_ROWS } from './edit.ts'
 import { pitch } from './pointer.ts'
 import { defaultGrid, GRID_SPECS } from './store.ts'
+import { layoutAt } from './view.ts'
 
 const wide = defaultGrid(GRID_SPECS, 'desktop')
 const m = { width: 1200, cols: 12, rowHeight: 24, gap: 16 }
@@ -62,5 +63,19 @@ describe('dragging a card on the desktop grid (#426)', () => {
     expect(resizeBox(g, from, 5000, 0, m, capped).width).toBeCloseTo(4 * p.x - m.gap)
     const late = { ...g, item: { ...g.item, x: 9 } }
     expect(resizeBox(late, from, 5000, 0, m, GRID_SPECS).width).toBeCloseTo(3 * p.x - m.gap)
+  })
+
+  it('works in the narrow grid\'s 8 columns, with the limits scaled to them', () => {
+    const n = { ...m, cols: 8 }
+    const q = pitch(n)
+    const narrow = layoutAt(wide, null, 'desktopNarrow', GRID_SPECS)
+    const item = narrow.items.find((i) => i.id === 'networks')!
+    expect(item).toMatchObject({ x: 0, w: 2 })
+    const g: Drag = { kind: 'resize', id: 'networks', start: narrow, item }
+    // Networks is 3 wide at least on 12 columns, 2 on 8; the grid ends at 8.
+    expect(resizeBox(g, { width: 200, height: 200 }, -500, 0, n, GRID_SPECS).width).toBeCloseTo(2 * q.x - n.gap)
+    expect(resizeBox(g, { width: 200, height: 200 }, 5000, 0, n, GRID_SPECS).width).toBeCloseTo(n.width)
+    const moved = dragTo({ ...g, kind: 'move' }, 7 * q.x, 0, n, [], GRID_SPECS)
+    expect(moved.item.x + moved.item.w).toBe(8)
   })
 })

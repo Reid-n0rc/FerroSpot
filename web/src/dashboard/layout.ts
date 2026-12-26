@@ -4,6 +4,8 @@
 // device class in localStorage. Pure helpers, unit-tested.
 import type { DeviceClass } from '../deviceClass.ts'
 import type { MessageKey } from '../i18n/index.ts'
+import { GRID_SPECS, type Specs } from './grid/store.ts'
+import { readingIds } from './grid/view.ts'
 
 /** Every card, in the default order. Optional cards (with `needs`) come
  * last: a layout saved before one existed gets it at the end. */
@@ -153,6 +155,17 @@ export function writeLayout(storage: Pick<Storage, 'setItem' | 'removeItem'>, ra
   write(storage, layoutKey('desktop'), raw)
 }
 
+/** The narrow desktop grid's own layout (#426), once it has been edited
+ * there; until then it is the wide one scaled. Kept in this browser only. */
+export const NARROW_KEY = `${LAYOUT_KEY}.desktopNarrow`
+
+export const readNarrow = (storage: Pick<Storage, 'getItem'>): string | null => read(storage, NARROW_KEY)
+
+/** `null` (Reset layout on the narrow grid) goes back to the wide one scaled. */
+export function writeNarrow(storage: Pick<Storage, 'setItem' | 'removeItem'>, raw: string | null): void {
+  write(storage, NARROW_KEY, raw)
+}
+
 export const isDefault = (l: Layout) =>
   l.hidden.length === 0 && l.order.every((id, i) => id === CARD_IDS[i])
 
@@ -269,24 +282,38 @@ export function packPages<T>(
   return pages
 }
 
-export const defaultPaged = (device: PagedDevice): PagedLayout => ({
-  pages: fitPages([cardsFor(device)], device),
+/** The desktop grid's cards with their sizes and limits (#426). */
+export const DESKTOP_SPECS: Specs = Object.fromEntries(cardsFor('desktop').map((id) => [id, GRID_SPECS[id]!]))
+
+/** The card order the pager takes while its device class has none saved:
+ * the desktop grid's as it reads, top to bottom, then from the inline start
+ * (#426), so a phone shows the cards in the order the desktop has them. */
+export function pagerOrder(storage: Pick<Storage, 'getItem'>): CardId[] {
+  const ids = readingIds(readLayout(storage), DESKTOP_SPECS).filter(isCard)
+  return [...ids, ...CARD_IDS.filter((id) => !ids.includes(id))]
+}
+
+/** The pages with nothing saved: the cards in `order` (`pagerOrder`), the
+ * registry's without it. */
+export const defaultPaged = (device: PagedDevice, order: readonly CardId[] = CARD_IDS): PagedLayout => ({
+  pages: fitPages([order.filter((id) => variantOf(id, device) !== null)], device),
   hidden: [],
 })
 
 /** A stored paged layout, checked like parseLayout: unknown cards and cards
  * this device class doesn't show are dropped, each card appears once, cards
- * that are neither placed nor hidden go on the last page, then pages are fitted. */
-export function parsePaged(raw: string | null, device: PagedDevice): PagedLayout {
+ * that are neither placed nor hidden go on the last page (in `order`), then
+ * pages are fitted. */
+export function parsePaged(raw: string | null, device: PagedDevice, order: readonly CardId[] = CARD_IDS): PagedLayout {
   let data: unknown
   try {
     data = raw === null ? null : JSON.parse(raw)
   } catch {
-    return defaultPaged(device)
+    return defaultPaged(device, order)
   }
-  if (typeof data !== 'object' || data === null) return defaultPaged(device)
+  if (typeof data !== 'object' || data === null) return defaultPaged(device, order)
   const { pages, hidden } = data as Record<string, unknown>
-  const allowed = cardsFor(device)
+  const allowed = order.filter((id) => variantOf(id, device) !== null)
   const ok = (id: CardId) => allowed.includes(id)
   const hide = cards(hidden).filter(ok)
   const seen = new Set<CardId>(hide)
@@ -298,14 +325,16 @@ export function parsePaged(raw: string | null, device: PagedDevice): PagedLayout
 }
 
 export const loadPaged = (storage: Pick<Storage, 'getItem'>, device: PagedDevice): PagedLayout =>
-  parsePaged(read(storage, layoutKey(device)), device)
+  parsePaged(read(storage, layoutKey(device)), device, pagerOrder(storage))
 
+/** Store the pages; the ones with nothing saved (`defaultPaged` in the
+ * desktop grid's order) are stored as nothing, so they keep following it. */
 export function savePaged(
-  storage: Pick<Storage, 'setItem' | 'removeItem'>,
+  storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>,
   device: PagedDevice,
   layout: PagedLayout,
 ): void {
-  const isDef = JSON.stringify(layout) === JSON.stringify(defaultPaged(device))
+  const isDef = JSON.stringify(layout) === JSON.stringify(defaultPaged(device, pagerOrder(storage)))
   write(storage, layoutKey(device), isDef ? null : JSON.stringify(layout))
 }
 

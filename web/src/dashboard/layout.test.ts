@@ -21,6 +21,7 @@ import {
   pageKey,
   packPages,
   pagerColumns,
+  pagerOrder,
   pageLabel,
   parseLayout,
   parsePaged,
@@ -194,10 +195,30 @@ describe('paged layout persistence and editing', () => {
     const phone = hidePaged(defaultPaged('phone'), 'modes', 'phone')
     savePaged(s, 'phone', phone)
     expect(loadPaged(s, 'phone')).toEqual(phone)
-    expect(loadPaged(s, 'tablet')).toEqual(defaultPaged('tablet'))
+    expect(loadPaged(s, 'tablet')).toEqual(defaultPaged('tablet', pagerOrder(s)))
     expect(loadLayout(s)).toEqual(defaultLayout())
-    savePaged(s, 'phone', defaultPaged('phone'))
+    savePaged(s, 'phone', defaultPaged('phone', pagerOrder(s)))
     expect(s.data.has(layoutKey('phone'))).toBe(false)
+  })
+
+  it('pages with nothing saved come in the desktop grid\'s reading order, and follow it (#426)', () => {
+    const s = memory()
+    expect(pagerOrder(s)).toEqual(['activity', 'now', 'radio', 'networks', 'modes', 'services', 'health', 'satellites'])
+    expect(loadPaged(s, 'phone').pages).toEqual([['activity'], ['now'], ['radio'], ['networks', 'modes'], ['satellites']])
+    // Now first on the desktop: first on the phone too, until the phone has an order of its own.
+    writeLayout(s, JSON.stringify({ version: 2, items: [{ id: 'now', x: 0, y: 0, w: 6, h: 13 }], hidden: ['radio'] }))
+    expect(pagerOrder(s).slice(0, 2)).toEqual(['now', 'activity'])
+    expect(pagerOrder(s).at(-1)).toBe('radio')
+    expect(loadPaged(s, 'phone').pages[0]).toEqual(['now'])
+    savePaged(s, 'phone', moveInPage(loadPaged(s, 'phone'), 'now', 1))
+    expect(s.data.has(layoutKey('phone'))).toBe(false)
+    // Its own order, once saved, stays whatever the desktop does.
+    savePaged(s, 'phone', moveToPage(loadPaged(s, 'phone'), 'now', 1, 'phone'))
+    expect(s.data.has(layoutKey('phone'))).toBe(true)
+    expect(loadPaged(s, 'phone').pages.slice(0, 2)).toEqual([['activity'], ['now']])
+    writeLayout(s, JSON.stringify({ version: 2, items: [{ id: 'radio', x: 0, y: 0, w: 6, h: 18 }], hidden: [] }))
+    expect(loadPaged(s, 'phone').pages.slice(0, 2)).toEqual([['activity'], ['now']])
+    expect(loadPaged(s, 'tablet').pages[0]![0]).toBe('radio')
   })
 
   it('validates stored pages: cards a phone does not show, unknown ids and duplicates go, missing cards come back', () => {
@@ -213,7 +234,7 @@ describe('paged layout persistence and editing', () => {
       const got = parsePaged(bad, 'phone')
       expect(got.pages.flat().sort()).toEqual(cardsFor('phone').sort())
     }
-    expect(loadPaged(broken, 'tablet')).toEqual(defaultPaged('tablet'))
+    expect(loadPaged(broken, 'tablet')).toEqual(defaultPaged('tablet', pagerOrder(broken)))
     expect(() => savePaged(broken, 'phone', defaultPaged('phone'))).not.toThrow()
   })
 

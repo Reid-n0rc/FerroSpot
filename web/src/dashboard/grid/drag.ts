@@ -3,8 +3,7 @@
 // when the drag began. Every pointer move starts again from that layout, so
 // cards pushed out of the way come back when the card moves on, and Escape
 // only has to drop the result. Pure; the caller measures.
-import { COLUMNS } from './breakpoints.ts'
-import { type Edit, editCard, MAX_CARD_ROWS } from './edit.ts'
+import { type Edit, editCard, limitsOn, MAX_CARD_ROWS } from './edit.ts'
 import type { Item } from './geometry.ts'
 import { type Metrics, pitch, snapCell, snapSize } from './pointer.ts'
 import type { GridLayout, Specs } from './store.ts'
@@ -28,7 +27,7 @@ export function dragTo(drag: Drag, dx: number, dy: number, m: Metrics, absent: r
     drag.kind === 'move'
       ? snapCell(item.x * p.x + dx, item.y * p.y + dy, m)
       : snapSize(item.w * p.x - m.gap + dx, item.h * p.y - m.gap + dy, m)
-  return editCard(drag.start, drag.id, op, absent, specs)
+  return editCard(drag.start, drag.id, op, absent, specs, m.cols)
 }
 
 /** The size in px a card is drawn at while its resize handle is dragged:
@@ -44,9 +43,9 @@ export function resizeBox(
   specs: Specs,
 ): { width: number; height: number } {
   const p = pitch(m)
-  const spec = specs[drag.id]!
+  const spec = limitsOn(specs, drag.id, m.cols)
   const px = (cells: number, step: number) => cells * step - m.gap
-  const maxW = Math.min(spec.maxW ?? COLUMNS.desktop, COLUMNS.desktop - drag.item.x)
+  const maxW = Math.min(spec.maxW ?? m.cols, m.cols - drag.item.x)
   const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(v, hi))
   return {
     width: clamp(from.width + dx, px(spec.minW, p.x), px(maxW, p.x)),

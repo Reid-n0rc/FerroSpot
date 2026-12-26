@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { authState, resetAuth } from '../auth/session.ts'
 import { CARDS_KEY, cardPref } from './collapse.ts'
-import { layoutKey } from './layout.ts'
+import { layoutKey, NARROW_KEY } from './layout.ts'
 import {
   DEFAULT_LAYOUT_URL,
   DEFAULT_OWNER,
@@ -160,6 +160,16 @@ describe('the layout document', () => {
     }
     expect(localDoc(broken)).toEqual(EMPTY)
     expect(() => writeLocal(broken, SERVER)).not.toThrow()
+  })
+
+  it('drops the narrow grid\'s own layout with a desktop layout that differs, and keeps it with the same one (#426)', () => {
+    writeLocal(store, SERVER)
+    store.setItem(NARROW_KEY, '{"version":2,"items":[],"hidden":[]}')
+    writeLocal(store, SERVER)
+    expect(store.getItem(NARROW_KEY)).not.toBeNull()
+    expect(localDoc(store)).toEqual(SERVER)
+    writeLocal(store, EMPTY)
+    expect(store.getItem(NARROW_KEY)).toBeNull()
   })
 
   it('puts unknown ids back where they were', () => {

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.tsx'
 import { resetAuth } from '../auth/session.ts'
 import { GRACE_MS } from '../connection.ts'
-import { layoutKey, packHeight, pageKey } from '../dashboard/layout.ts'
+import { CARD_IDS, layoutKey, NARROW_KEY, packHeight, pageKey } from '../dashboard/layout.ts'
 import { resetLayoutSync, SAVE_DELAY_MS } from '../dashboard/layoutSync.ts'
 import { deviceClass } from '../deviceClass.ts'
 import type { Call, Snapshot } from '../feed.ts'
@@ -1039,23 +1039,39 @@ describe('desktop layout manager', () => {
     expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument()
   })
 
-  it('keeps the step up and down on the narrow grid, which is the wide layout scaled (#426)', () => {
+  it('edits the narrow grid\'s own layout, kept apart from the wide one, with its note (#426)', () => {
+    const note = "You're editing the layout for narrow windows. Wider windows keep their own."
+    const narrowItem = (id: string) =>
+      JSON.parse(window.localStorage.getItem(NARROW_KEY)!).items.find((i: { id: string }) => i.id === id)
     mockViewport(1100)
     render(<App />)
     feed()
+    expect(screen.queryByText(note)).toBeNull()
     edit()
-    expect(screen.queryByRole('button', { name: 'Move Now' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Resize Now' })).toBeNull()
-    // Nothing to pass in the top row, or under the last card of a column.
-    for (const name of ['Move Activity up', 'Move Now up', 'Move System health down', 'Move Services down']) {
-      expect(screen.getByRole('button', { name })).toBeDisabled()
-    }
-    fireEvent.click(screen.getByRole('button', { name: 'Move Now down' }))
-    expect(titles().slice(0, 3)).toEqual(['Activity', 'Radio', 'Networks'])
-    fireEvent.click(screen.getByRole('button', { name: 'Move Now up' }))
-    expect(titles().slice(0, 3)).toEqual(['Activity', 'Now', 'Radio'])
+    expect(screen.getByText(note)).toBeInTheDocument()
+    // The same edit bar and handles as the wide grid, on its 8 columns.
+    press('Move Networks', 'ArrowRight', true)
+    expect(status()).toHaveTextContent(/^Networks: column 1, row \d+, 3 wide, 9 tall/)
+    expect(narrowItem('networks')).toMatchObject({ x: 0, w: 3 })
+    expect(window.localStorage.getItem(layoutKey('desktop'))).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Hide Radio' }))
     expect(screen.getByRole('button', { name: 'Show Radio' })).toHaveFocus()
+    // A wide window: its own layout, untouched, and no note.
+    mockViewport(1400)
+    act(() => changeListeners.forEach((fn) => fn()))
+    expect(screen.queryByText(note)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Hide Radio' })).toBeInTheDocument()
+    press('Move Now', 'ArrowLeft')
+    expect(stored('now')).toMatchObject({ x: 5 })
+    // Back to narrow: the wide edit didn't reach it. Reset there resets only it.
+    mockViewport(1100)
+    act(() => changeListeners.forEach((fn) => fn()))
+    expect(narrowItem('networks')).toMatchObject({ w: 3 })
+    expect(screen.getByRole('button', { name: 'Show Radio' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Reset layout' }))
+    expect(window.localStorage.getItem(NARROW_KEY)).toBeNull()
+    expect(stored('now')).toMatchObject({ x: 5 })
+    expect(document.querySelector<HTMLElement>('[data-card="networks"]')!.style.gridColumn).toBe('1 / span 2')
   })
 
   it('draws the narrow grid below 1200 px: 8 columns, the wide layout scaled', () => {
@@ -1184,10 +1200,12 @@ describe('optional cards and Add card (#296 part B)', () => {
     // Not offered: not drawn, and its chunk is not loaded.
     expect(titles()).toEqual(['now', 'radio', 'activity', 'services', 'modes', 'networks', 'health'])
     expect(screen.queryByRole('region', { name: 'Satellites' })).toBeNull()
+    // It keeps its slot, so edit mode says it is off with its mode (#426);
+    // the unavailable line is for the hidden ones.
+    expect(screen.queryByTestId('cards-mode-off')).toBeNull()
     edit()
-    expect(screen.getByTestId('cards-unavailable')).toHaveTextContent(
-      'Unavailable on this hotspot: Satellites: turn on the Satellites card in Settings → GPS',
-    )
+    expect(screen.getByTestId('cards-mode-off')).toHaveTextContent('Not shown while their mode is off: Satellites')
+    expect(screen.queryByTestId('cards-unavailable')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Show Satellites' })).toBeNull()
     // Moving past its slot keeps it in place.
     fireEvent.keyDown(screen.getByRole('button', { name: 'Move Activity' }), { key: 'ArrowUp' })
@@ -1200,7 +1218,7 @@ describe('optional cards and Add card (#296 part B)', () => {
     offer(true)
     expect(titles().slice(0, 3)).toEqual(['activity', 'satellites', 'now'])
     expect(await screen.findByRole('region', { name: 'Satellites' })).toBeInTheDocument()
-    expect(screen.queryByTestId('cards-unavailable')).toBeNull()
+    expect(screen.queryByTestId('cards-mode-off')).toBeNull()
     expect(screen.getByRole('button', { name: 'Hide Satellites' })).toBeInTheDocument()
     offer(false)
     expect(titles().slice(0, 2)).toEqual(['activity', 'radio'])
@@ -1264,6 +1282,26 @@ describe('optional cards and Add card (#296 part B)', () => {
     expect(said()).toHaveTextContent('')
   })
 
+  it('says so when every card is hidden, and shows one again in the first free spot (#426)', () => {
+    const empty = 'All cards are hidden. Choose Edit layout to show them again.'
+    window.localStorage.setItem(
+      layoutKey('desktop'),
+      JSON.stringify({ version: 2, items: [], hidden: ['now', 'activity', 'radio', 'modes', 'networks', 'services', 'health', 'satellites'] }),
+    )
+    render(<App />)
+    feed()
+    expect(titles()).toEqual([])
+    expect(screen.getByText(empty)).toBeInTheDocument()
+    edit()
+    expect(screen.queryByText(empty)).toBeNull()
+    expect(document.querySelector('.grid')).toHaveAttribute('data-guides')
+    fireEvent.click(screen.getByRole('button', { name: 'Show Radio' }))
+    expect(document.querySelector<HTMLElement>('[data-card="radio"]')!.style.gridColumn).toBe('1 / span 6')
+    expect(document.querySelector<HTMLElement>('[data-card="radio"]')!.style.gridRow).toBe('1 / span 18')
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.queryByText(empty)).toBeNull()
+  })
+
   it('turns the old Satellites display setting into the layout before it is read', () => {
     offer(true)
     window.localStorage.setItem(DISPLAY_KEY, JSON.stringify({ satellites: 'hidden' }))
@@ -1325,11 +1363,12 @@ describe('phone dashboard: curated pages', () => {
     expect(screen.queryByRole('region', { name: 'Services' })).toBeNull()
     expect(screen.queryByTestId('system')).toBeNull()
     expect(screen.getByRole('tablist', { name: 'Dashboard pages' })).toBeInTheDocument()
+    // In the desktop grid's reading order, with no order of its own (#426).
     expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual([
-      'Page 1 of 4: Now',
-      'Page 2 of 4: Activity',
+      'Page 1 of 4: Activity',
+      'Page 2 of 4: Now',
       'Page 3 of 4: Radio',
-      'Page 4 of 4: Modes & Networks',
+      'Page 4 of 4: Networks & Modes',
     ])
     expect(tabs()[0]).toHaveAttribute('aria-selected', 'true')
     // The Now page carries the combined health line; compact cards drop extras.
@@ -1472,12 +1511,12 @@ describe('phone dashboard: curated pages', () => {
     feed()
     fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }))
     expect(screen.queryByRole('button', { name: /^Drag/ })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Move Now to the previous page' })).toBeDisabled()
-    fireEvent.click(screen.getByRole('button', { name: 'Move Networks up' }))
-    expect(JSON.parse(window.localStorage.getItem(layoutKey('phone')) ?? '{}').pages[3]).toEqual(['networks', 'modes'])
-    fireEvent.click(screen.getByRole('button', { name: 'Move Networks down' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Move Now to the next page' }))
-    expect(tabs().map((t) => t.getAttribute('aria-label'))[1]).toBe('Page 2 of 4: Now')
+    expect(screen.getByRole('button', { name: 'Move Activity to the previous page' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Move Modes up' }))
+    expect(JSON.parse(window.localStorage.getItem(layoutKey('phone')) ?? '{}').pages[3]).toEqual(['modes', 'networks'])
+    fireEvent.click(screen.getByRole('button', { name: 'Move Modes down' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Move Activity to the next page' }))
+    expect(tabs().map((t) => t.getAttribute('aria-label'))[1]).toBe('Page 2 of 4: Activity')
     fireEvent.click(screen.getByRole('button', { name: 'Move Radio to the previous page' }))
     expect(tabs()).toHaveLength(4)
     fireEvent.click(screen.getByRole('button', { name: 'Hide Activity' }))
@@ -1545,9 +1584,9 @@ describe('tablet dashboard', () => {
     render(<App />)
     feed()
     expect(screen.getAllByRole('tab').map((t) => t.getAttribute('aria-label'))).toEqual([
-      'Page 1 of 4: Now & Activity',
-      'Page 2 of 4: Radio & Modes',
-      'Page 3 of 4: Networks & Services',
+      'Page 1 of 4: Activity & Now',
+      'Page 2 of 4: Radio & Networks',
+      'Page 3 of 4: Modes & Services',
       'Page 4 of 4: System health',
     ])
     expect(screen.getByRole('region', { name: 'Services' })).toBeInTheDocument()
@@ -1641,6 +1680,14 @@ describe('pages by height and the tall, wide viewport (decision 81)', () => {
   }
   const labels = () => screen.queryAllByRole('tab').map((t) => t.getAttribute('aria-label'))
 
+  // These pack by height: the pages are saved in the registry's order, so
+  // the order the desktop grid gives a pager without one (#426) is tested
+  // on its own (phone dashboard: curated pages).
+  beforeEach(() => {
+    for (const device of ['phone', 'tablet'] as const) {
+      window.localStorage.setItem(layoutKey(device), JSON.stringify({ pages: [[...CARD_IDS]], hidden: [] }))
+    }
+  })
   afterEach(() => act(() => gpsStore.set(undefined)))
 
   it('packs a phone page with as many cards as fit, in order', () => {

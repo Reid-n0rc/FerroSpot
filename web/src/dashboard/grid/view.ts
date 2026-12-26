@@ -24,23 +24,42 @@ export function storedGrid(raw: string | null, specs: Specs): GridLayout {
   return raw === null ? fallback : parseGrid(raw, specs, COLUMNS.desktop, fallback)
 }
 
-/** The cards to draw at `bp`, in reading order: the wide layout, scaled to
- * the narrow grid's columns there (and to the rows a narrower card's content
- * takes, `rowsIn`), without the cards whose mode is off and
- * with folded cards at their header's height (never taller than the card).
- * The cards under a folded one move up, in their own columns; unfolding is
- * drawing the stored layout again, so the old height comes back. */
-export function drawnItems(
-  wide: GridLayout,
-  bp: Breakpoint,
-  specs: Specs,
-  { absent = [], folded = {} }: DrawOptions,
-): Item[] {
+/** The layout the grid at `bp` draws, in that grid's own columns: the wide
+ * one; on the narrow grid its own layout once it has been edited there
+ * (`narrowRaw`, kept apart from the wide one), else the wide one scaled to
+ * its columns (and to the rows a narrower card's content takes, `rowsIn`). */
+export function layoutAt(wide: GridLayout, narrowRaw: string | null, bp: Breakpoint, specs: Specs): GridLayout {
+  if (bp === 'desktop') return wide
+  const scaled: GridLayout = { version: 2, items: scaleTo(wide.items, specs, bp), hidden: [...wide.hidden] }
+  return narrowRaw === null ? scaled : parseGrid(narrowRaw, specs, COLUMNS[bp], scaled)
+}
+
+/** The cards to draw, in reading order: `layout` (`layoutAt`) without the
+ * cards whose mode is off and with folded cards at their header's height
+ * (never taller than the card). The cards under a folded one move up, in
+ * their own columns; unfolding is drawing the stored layout again, so the
+ * old height comes back. */
+export function drawnItems(layout: GridLayout, { absent = [], folded = {} }: DrawOptions): Item[] {
   return compactUp(
-    scaleTo(wide.items, specs, bp)
+    layout.items
       .filter((i) => !absent.includes(i.id))
       .map((i) => (folded[i.id] === undefined ? i : { ...i, h: Math.min(i.h, folded[i.id]!) })),
   )
+}
+
+/** The cards in `layout` whose mode is off now: their slots are kept, and
+ * edit mode names them (#426). */
+export const modeOff = (layout: GridLayout, absent: readonly string[]): string[] =>
+  readingOrder(layout.items)
+    .map((i) => i.id)
+    .filter((id) => absent.includes(id))
+
+/** The ids of the stored wide layout in reading order (top to bottom, then
+ * from the inline start), and then the hidden ones: the order the pager
+ * takes when its device class has none of its own (#426). */
+export function readingIds(raw: string | null, specs: Specs): string[] {
+  const wide = storedGrid(raw, specs)
+  return [...readingOrder(wide.items).map((i) => i.id), ...wide.hidden]
 }
 
 /** The layout as stored: version 2 with every card's cell, and beside it

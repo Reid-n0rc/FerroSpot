@@ -7,11 +7,11 @@ import { migrateSatellitesPref } from '../dashboard/migrate.ts'
 import { t } from '../i18n/index.ts'
 import { focusAfterHide, focusAfterShow } from '../dashboard/editFocus.ts'
 import { COLUMNS } from '../dashboard/grid/breakpoints.ts'
-import { GRID_SPECS, hideCard, showCard, type GridLayout, type Specs } from '../dashboard/grid/store.ts'
+import { hideCard, serializeGrid, showCard, type GridLayout } from '../dashboard/grid/store.ts'
 import { useGridBreakpoint } from '../dashboard/grid/useBreakpoint.ts'
-import { editCard, editSaid, type EditOp } from '../dashboard/grid/edit.ts'
+import { editCard, editSaid, limitsOn, type EditOp } from '../dashboard/grid/edit.ts'
 import { fitRows } from '../dashboard/grid/pointer.ts'
-import { cellStyle, drawnItems, FOLDED_LIMITS, serializeStored, storedGrid } from '../dashboard/grid/view.ts'
+import { cellStyle, drawnItems, FOLDED_LIMITS, layoutAt, modeOff, serializeStored, storedGrid } from '../dashboard/grid/view.ts'
 import { GridEditBar, GridHandle, KEYS_HINT_ID, type CardEditing } from '../dashboard/GridEdit.tsx'
 import { draggedStyle, inOrder, rowMetrics, useGridDrag } from '../dashboard/useGridDrag.ts'
 import {
@@ -28,8 +28,8 @@ import {
 import {
   CARD_IDS,
   CARDS,
-  cardsFor,
   defaultPaged,
+  DESKTOP_SPECS,
   hidePaged,
   loadPage,
   loadPaged,
@@ -39,12 +39,15 @@ import {
   packPages,
   pageLabel,
   pagerColumns,
+  pagerOrder,
   readLayout,
+  readNarrow,
   savePage,
   savePaged,
   showPaged,
   variantOf,
   writeLayout,
+  writeNarrow,
   type CardId,
   type PagedDevice,
   type PagedLayout,
@@ -143,6 +146,7 @@ function Toolbar({
   said,
   onShow,
   onReset,
+  grid,
 }: {
   root: RefObject<HTMLDivElement | null>
   editing: boolean
@@ -154,6 +158,9 @@ function Toolbar({
   said: Said
   onShow: (id: CardId) => void
   onReset: () => void
+  /** The desktop grid's state (#426): the narrow grid is being edited,
+   * the cards that keep a slot while their mode is off, no card is drawn. */
+  grid?: { narrow: boolean; modeOff: CardId[]; empty: boolean }
 }) {
   return (
     <div className="dash-toolbar" ref={root}>
@@ -161,6 +168,13 @@ function Toolbar({
       <h1 tabIndex={-1} className="visually-hidden">
         {t('dashboard.title')}
       </h1>
+      {!editing && grid?.empty && <p className="dash-empty">{t('dashboard.grid.empty')}</p>}
+      {editing && grid?.narrow && <p className="dash-note dash-narrow">{t('dashboard.grid.narrowNote')}</p>}
+      {editing && grid && grid.modeOff.length > 0 && (
+        <p className="dash-note" data-testid="cards-mode-off">
+          {t('dashboard.grid.modeOff', { cards: list(grid.modeOff.map((id) => CARDS[id].title)) })}
+        </p>
+      )}
       {editing && hidden.length > 0 && (
         <div className="chips" role="group" aria-label={t('dashboard.addCard.group')}>
           {hidden.map((id) => (
@@ -216,9 +230,6 @@ function Toolbar({
 }
 
 // --- Desktop: the grid of placed cards (#426) -----------------------------------
-
-/** The cards the desktop grid can show, with their sizes and limits. */
-const DESKTOP_SPECS: Specs = Object.fromEntries(cardsFor('desktop').map((id) => [id, GRID_SPECS[id]!]))
 
 const sameRows = (a: Readonly<Record<string, number>>, b: Readonly<Record<string, number>>) =>
   Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((id) => a[id] === b[id])
@@ -328,12 +339,15 @@ function useCellScroll(grid: RefObject<HTMLElement | null>) {
 function DesktopGrid({ render, revision }: { render: RenderCard; revision: number }) {
   // Kept as stored: nothing is the station default grid (grid/view.ts).
   const [raw, setRaw] = useState(() => readLayout(window.localStorage))
+  // The narrow grid's own layout, once it has been edited (#426).
+  const [narrowRaw, setNarrowRaw] = useState(() => readNarrow(window.localStorage))
   const [seen, setSeen] = useState(revision)
   if (seen !== revision) {
     // A layout from the hotspot replaced this browser's (set during render,
     // so the old one is never painted).
     setSeen(revision)
     setRaw(readLayout(window.localStorage))
+    setNarrowRaw(readNarrow(window.localStorage))
   }
   const [editing, setEditing] = useState(false)
   // The card whose *Position and size* is open.
@@ -343,9 +357,9 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
   const { said, hid, shown, tell } = useEditFocus(toolbar, editing)
   const available = useAvailableCards()
   const breakpoint = useGridBreakpoint()
-  // The narrow grid is the wide one scaled: until it has a layout of its
-  // own (#426, a later part) it keeps the step up and down.
-  const gridEdit = editing && breakpoint === 'desktop'
+  const narrow = breakpoint !== 'desktop'
+  const cols = COLUMNS[breakpoint]
+  const gridEdit = editing
   // A step redraws the cards in their new reading order, which can take the
   // focus from the control that made it: it gets it back.
   const [kept, keep] = useState<{ el: Element | null }>({ el: null })
@@ -355,24 +369,33 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
   const folded = useFolded(grid, editing)
   useCellScroll(grid)
   const wide = useMemo(() => storedGrid(raw, DESKTOP_SPECS), [raw])
+  // What this breakpoint draws and edits, in its own columns: on the narrow
+  // grid its own layout once edited there, else the wide one scaled. An
+  // edit of either never changes the other.
+  const layout = useMemo(() => layoutAt(wide, narrowRaw, breakpoint, DESKTOP_SPECS), [wide, narrowRaw, breakpoint])
   const setLayout = (next: GridLayout | null) => {
+    if (narrow) {
+      // Kept in this browser only, for now (#426).
+      const stored = next && serializeGrid(next)
+      writeNarrow(window.localStorage, stored)
+      setNarrowRaw(stored)
+      return
+    }
     const stored = next && serializeStored(next)
     writeLayout(window.localStorage, stored)
     setRaw(stored)
     layoutChanged()
   }
   // A card the hotspot can't show now keeps its slot, drawn nowhere.
-  const absent = wide.items.map((i) => i.id).filter((id) => !available.includes(id as CardId))
-  const drawn = drawnItems(wide, breakpoint, DESKTOP_SPECS, {
-    absent,
-    folded,
-  })
+  const absent = layout.items.map((i) => i.id).filter((id) => !available.includes(id as CardId))
+  const drawn = drawnItems(layout, { absent, folded })
   // The cards in their stored cells: a fold changes what is drawn, not these.
-  const stored = gridEdit ? drawnItems(wide, 'desktop', DESKTOP_SPECS, { absent }) : []
+  const stored = gridEdit ? drawnItems(layout, { absent }) : []
   const titleOf = (id: string) => CARDS[id as CardId].title
   const dragging = useGridDrag({
     grid,
-    wide,
+    wide: layout,
+    cols,
     absent,
     specs: DESKTOP_SPECS,
     drawn,
@@ -387,16 +410,19 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
   const { now, cancel: cancelDrag } = dragging
   // A new breakpoint, the end of editing or a layout from the hotspot ends
   // a drag, as Escape does (#426).
-  useEffect(() => cancelDrag(), [cancelDrag, breakpoint, gridEdit, wide])
+  useEffect(() => cancelDrag(), [cancelDrag, breakpoint, gridEdit, layout])
   // While a card is dragged the others take the places a drop would give
   // them, in the page order they had (`useGridDrag`).
-  const view = now?.edit.layout ?? wide
-  const items = now ? inOrder(drawnItems(view, breakpoint, DESKTOP_SPECS, { absent, folded }), now.order) : drawn
-  const cells = now ? drawnItems(view, 'desktop', DESKTOP_SPECS, { absent }) : stored
-  const showable = (wide.hidden as CardId[]).filter((id) => available.includes(id))
+  const view = now?.edit.layout ?? layout
+  const items = now ? inOrder(drawnItems(view, { absent, folded }), now.order) : drawn
+  const cells = now ? drawnItems(view, { absent }) : stored
+  const showable = (layout.hidden as CardId[]).filter((id) => available.includes(id))
+  // A card that keeps its slot while its mode is off is named in edit mode
+  // (#426); the unavailable line names the hidden ones, with what they need.
+  const off = modeOff(layout, absent) as CardId[]
   /** One edit of `id`, stored when it changes anything. */
   const apply = (id: CardId, op: EditOp) => {
-    const edit = editCard(wide, id, op, absent, DESKTOP_SPECS)
+    const edit = editCard(layout, id, op, absent, DESKTOP_SPECS, cols)
     if (edit.changed) {
       keep({ el: document.activeElement })
       setLayout(edit.layout)
@@ -410,7 +436,7 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
     const metrics = rowMetrics(slot.parentElement)
     const height = fitHeight(slot)
     if (height <= 0 || metrics.rowHeight <= 0) return
-    const { item } = apply(id, { rows: fitRows(height, metrics, DESKTOP_SPECS[id]!) })
+    const { item } = apply(id, { rows: fitRows(height, metrics, limitsOn(DESKTOP_SPECS, id, cols)) })
     tell(t('dashboard.grid.fitted', { title: CARDS[id].title, h: item.h }))
   }
   const landing = now && items.find((i) => i.id === now.drag.id)
@@ -425,13 +451,15 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
           setPlacing(null)
         }}
         hidden={showable}
-        unavailable={unavailableOn('desktop', available)}
+        unavailable={unavailableOn('desktop', available).filter((id) => !off.includes(id))}
         said={said}
         onShow={(id) => {
-          setLayout(showCard(wide, id, DESKTOP_SPECS, COLUMNS.desktop))
+          setLayout(showCard(layout, id, DESKTOP_SPECS, cols))
           shown(id, showable)
         }}
+        // On the narrow grid only its own layout: the wide one stays.
         onReset={() => setLayout(null)}
+        grid={{ narrow, modeOff: off, empty: drawn.length === 0 }}
       />
       <FirstStart />
       {gridEdit && (
@@ -459,7 +487,7 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
               label={`Hide ${title}`}
               hides={id}
               onClick={() => {
-                setLayout(hideCard(wide, id))
+                setLayout(hideCard(layout, id))
                 setPlacing(null)
                 // To the card's new *Show* chip, which undoes it (#426).
                 hid(id, [])
@@ -472,14 +500,13 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
                 title,
                 item: cell,
                 step: (d) => tell(editSaid(title, apply(id, d))),
-                can: (d) => editCard(wide, id, d, absent, DESKTOP_SPECS).changed,
+                can: (d) => editCard(layout, id, d, absent, DESKTOP_SPECS, cols).changed,
                 drag: (kind, e) => {
                   setPlacing(null)
                   dragging.begin(kind, id, e)
                 },
               }
             : null
-          const step = (dy: -1 | 1) => editCard(wide, id, { dy }, absent, DESKTOP_SPECS)
           // The dragged card stays over the cell it began in; its
           // placeholder shows where it lands.
           const held = now?.drag.id === id ? now : null
@@ -503,14 +530,6 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
                 >
                   {hide}
                 </GridEditBar>
-              )}
-              {editing && !edit && (
-                <div className="edit-bar">
-                  <span className="edit-title">{title}</span>
-                  <IconButton icon="up" label={`Move ${title} up`} disabled={!step(-1).changed} onClick={() => setLayout(step(-1).layout)} />
-                  <IconButton icon="down" label={`Move ${title} down`} disabled={!step(1).changed} onClick={() => setLayout(step(1).layout)} />
-                  {hide}
-                </div>
               )}
               {render(id, 'full')}
               {/* Last in the card, at its end corner. */}
@@ -868,7 +887,7 @@ function PagedDashboard({
           edit(showPaged(layout, id, device))
           shown(id, showable)
         }}
-        onReset={() => edit(defaultPaged(device))}
+        onReset={() => edit(defaultPaged(device, pagerOrder(window.localStorage)))}
       />
       <FirstStart />
       <Pager device={device} short={short} layout={layout} available={available} editing={editing} render={render} edit={edit} hid={hid} />
