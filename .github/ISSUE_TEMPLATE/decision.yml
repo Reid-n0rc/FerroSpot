@@ -29,7 +29,7 @@ body:
       label: Acceptance criteria
       value: |
         - [ ] Options compared and maintainer agrees on the call
-        - [ ] Outcome and rationale recorded in `docs/decisions.md`
+        - [ ] Outcome and rationale recorded as `docs/decisions/NNNN-slug.md`, index regenerated with `node scripts/decisions.mjs`
         - [ ] Affected `docs/` or follow-up issues updated
     validations:
       required: true

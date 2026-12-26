@@ -48,5 +48,5 @@ Closes #
 - [ ] Works with the keyboard alone (no traps, logical order, visible focus); touch targets at least 24 px (44 px for primary actions)
 - [ ] Live updates are announced politely, not on every tick; motion respects `prefers-reduced-motion`
 - [ ] Checked with a screen reader (which one) and the UX suite's axe tests pass with no new `AXE_GAPS` entry
-- [ ] UX suite passes (`scripts/ux-test.sh <image>`); any budget change agreed with the maintainer and recorded in `docs/decisions.md`
+- [ ] UX suite passes (`scripts/ux-test.sh <image>`); any budget change agreed with the maintainer and recorded in `docs/decisions/` (`docs/decisions.md` is the index)
 - [ ] Anything not tried on a real Pi is marked **untested** (NFR-10)
