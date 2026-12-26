@@ -25,15 +25,7 @@ const DOCS: &str = include_str!("../../../../docs/observability.md");
 /// checks its queries against it, #305). `UPDATE_GOLDEN=1` writes it.
 #[test]
 fn the_golden_list_matches_the_families() {
-    let want = golden();
-    if std::env::var_os("UPDATE_GOLDEN").is_some() {
-        std::fs::write(GOLDEN, &want).unwrap();
-    }
-    let have = std::fs::read_to_string(GOLDEN).unwrap_or_default();
-    assert_eq!(
-        have, want,
-        "docs/metrics.txt is stale: run UPDATE_GOLDEN=1 cargo test"
-    );
+    crate::golden::check(GOLDEN, &golden());
 }
 
 /// `docs/observability.md` lists every family.

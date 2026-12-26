@@ -716,18 +716,12 @@ mod tests {
         assert_eq!(rx(r, 915 * MHZ), Err(NoStandard::OutsideBands));
     }
 
-    /// Writes `web/src/fixtures/<name>` with `UPDATE_GOLDEN=1`, else checks it.
+    /// `web/src/fixtures/<name>` is a golden file ([`crate::golden`]).
     fn golden(name: &str, value: &serde_json::Value) {
         let mut text = serde_json::to_string_pretty(value).unwrap();
         text.push('\n');
-        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../web/src/fixtures")
-            .join(name);
-        if std::env::var_os("UPDATE_GOLDEN").is_some() {
-            std::fs::write(&path, &text).unwrap(); // coverage: ignore runs only with UPDATE_GOLDEN=1
-        }
-        let want = std::fs::read_to_string(&path).unwrap();
-        assert_eq!(text, want, "regenerate with UPDATE_GOLDEN=1 cargo test");
+        let path = crate::golden::file("../../web/src/fixtures").join(name);
+        crate::golden::check(path, &text);
     }
 
     /// The plan as the server sends it (the demo answers with this file).

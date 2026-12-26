@@ -9,12 +9,19 @@
 //! - `PUT /api/v1/layout/default`: replace it (`204`); an admin's session.
 //!
 //! A layout ([`Doc`]) mirrors what the web app keeps in `localStorage`: the
-//! desktop grid's order and hidden cards, the phone's and the tablet's pages
-//! and hidden cards, and which cards are folded (and which open on a
-//! problem). A device class or the fold state that is `null` (or left out)
-//! is the built-in default. Card ids are checked for their shape only:
-//! an id this build doesn't know is kept, so a card that only some stations
-//! have, or that a later version adds, keeps its place.
+//! desktop grid's cells and hidden cards, the narrow desktop grid's own
+//! (#426), the phone's and the tablet's pages and hidden cards, and which
+//! cards are folded (and which open on a problem). A device class or the
+//! fold state that is `null` (or left out) is the built-in default. Card ids
+//! and cells are checked for their shape only: an id this build doesn't
+//! know is kept, so a card that only some stations have, or that a later
+//! version adds, keeps its place.
+//!
+//! Version 2 (#426) stores the desktop grids as cells; version 1 kept the
+//! desktop grid's order only. A version 1 file is still read (the web app
+//! lays it out, NFR-12), and is replaced by version 2 at the next save. A
+//! `PUT` takes version 2 only, so a page still running an older dashboard
+//! can't write an order over the cells.
 //!
 //! Each layout is one small JSON file under `FSP_LAYOUTS_DIR` (default
 //! `/data/layouts`): `users/<user name in lower case>.json` and
@@ -42,11 +49,16 @@ pub const ME_PATH: &str = "/api/v1/me/layout";
 /// The station default.
 pub const DEFAULT_PATH: &str = "/api/v1/layout/default";
 
-/// The only layout format so far.
-pub const VERSION: u64 = 1;
-/// Largest accepted body. A full layout of today's seven cards is about
-/// 600 bytes.
-pub const BODY_LIMIT: usize = 8 * 1024;
+/// The layout format a `PUT` takes (#426: the desktop grids as cells).
+pub const VERSION: u64 = 2;
+/// The format before it (the desktop grid's order), still read from files.
+pub const VERSION_ORDER: u64 = 1;
+/// Largest accepted body. A full layout of today's eight cards, both
+/// desktop grids with cells, is about 1.2 KB.
+pub const BODY_LIMIT: usize = 16 * 1024;
+/// Largest `x`, `y`, `w` or `h` of a cell: the web app's `MAX_ROWS`
+/// (`grid/store.ts`), about 12,000 px of rows.
+pub const MAX_CELL: u32 = 500;
 /// Longest card id.
 pub const MAX_ID_LEN: usize = 32;
 /// Most ids in one list, and in all of a device class's pages together.
@@ -61,6 +73,10 @@ pub struct Doc {
     pub version: u64,
     #[serde(default)]
     pub desktop: Option<Grid>,
+    /// The narrow desktop grid's own layout, once it has been edited there
+    /// (#426); version 2 only. `null`: the wide one scaled.
+    #[serde(default)]
+    pub desktop_narrow: Option<Grid>,
     #[serde(default)]
     pub tablet: Option<Paged>,
     #[serde(default)]
@@ -69,12 +85,28 @@ pub struct Doc {
     pub folded: Option<Folded>,
 }
 
-/// The desktop grid: every card in order, and which of them are hidden.
+/// A desktop grid: in version 2 each card's cell (`items`), in version 1
+/// every card in order; and which cards are hidden.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Grid {
-    pub order: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub items: Option<Vec<Cell>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order: Option<Vec<String>>,
     pub hidden: Vec<String>,
+}
+
+/// Where a card sits on a grid, in cells from the top and the inline start.
+/// Overlaps and sizes past a card's limits are the web app's to fix.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Cell {
+    pub id: String,
+    pub x: u32,
+    pub y: u32,
+    pub w: u32,
+    pub h: u32,
 }
 
 /// A phone's or tablet's pages, and the cards hidden there.
@@ -142,11 +174,36 @@ fn check_paged(device: &str, p: &Paged) -> Result<(), String> {
     check_list(&format!("{device}.hidden"), &p.hidden)
 }
 
-/// A request body, checked: the right version, the right shape and ids that
-/// look like card ids, each listed once.
+/// A desktop grid of a layout of `version`: cells in version 2, an order in
+/// version 1; each id once, each cell within [`MAX_CELL`] and at least one
+/// cell wide and high.
+fn check_grid(what: &str, version: u64, g: &Grid) -> Result<(), String> {
+    match (version, &g.items, &g.order) {
+        (VERSION, Some(items), None) => {
+            let ids: Vec<String> = items.iter().map(|c| c.id.clone()).collect();
+            check_list(&format!("{what}.items"), &ids)?;
+            if let Some(c) = items.iter().find(|c| {
+                c.w == 0 || c.h == 0 || [c.x, c.y, c.w, c.h].iter().any(|&n| n > MAX_CELL)
+            }) {
+                return Err(format!(
+                    "{what}.items: \"{}\" needs a cell of 0 to {MAX_CELL}, at least 1 wide and high.",
+                    c.id
+                ));
+            }
+        }
+        (VERSION_ORDER, None, Some(order)) => check_list(&format!("{what}.order"), order)?,
+        (VERSION, _, _) => return Err(format!("{what}: version {VERSION} keeps \"items\".")),
+        _ => return Err(format!("{what}: version {VERSION_ORDER} keeps \"order\".")),
+    }
+    check_list(&format!("{what}.hidden"), &g.hidden)
+}
+
+/// A layout, checked: a version this hotspot reads (1 or 2), the right
+/// shape and ids that look like card ids, each listed once. Files are read
+/// with this; a `PUT` uses [`parse_new`].
 pub fn parse(body: Value) -> Result<Doc, String> {
     match body.get("version") {
-        Some(Value::Number(n)) if n.as_u64() == Some(VERSION) => {}
+        Some(Value::Number(n)) if matches!(n.as_u64(), Some(VERSION | VERSION_ORDER)) => {}
         Some(v) => {
             return Err(format!(
                 "Layout version {v} is not supported; this hotspot reads version {VERSION}."
@@ -156,8 +213,13 @@ pub fn parse(body: Value) -> Result<Doc, String> {
     }
     let doc: Doc = serde_json::from_value(body).map_err(|e| format!("Not a layout: {e}."))?;
     if let Some(g) = &doc.desktop {
-        check_list("desktop.order", &g.order)?;
-        check_list("desktop.hidden", &g.hidden)?;
+        check_grid("desktop", doc.version, g)?;
+    }
+    if let Some(g) = &doc.desktop_narrow {
+        if doc.version != VERSION {
+            return Err(format!("desktop_narrow needs version {VERSION}."));
+        }
+        check_grid("desktop_narrow", doc.version, g)?;
     }
     if let Some(p) = &doc.tablet {
         check_paged("tablet", p)?;
@@ -176,6 +238,21 @@ pub fn parse(body: Value) -> Result<Doc, String> {
         )?;
     }
     Ok(doc)
+}
+
+/// A `PUT` body: [`parse`], and only the current version. A page still on
+/// an older dashboard gets a reason to reload instead of writing an order
+/// over the cells.
+pub fn parse_new(body: Value) -> Result<Doc, String> {
+    let doc = parse(body)?;
+    if doc.version == VERSION {
+        Ok(doc)
+    } else {
+        Err(format!(
+            "Layout version {} is from an older dashboard; reload the page, then save again.",
+            doc.version
+        ))
+    }
 }
 
 /// The layout files.
@@ -286,7 +363,7 @@ fn own_file(state: &State, headers: &HeaderMap) -> Result<(String, PathBuf), Res
 /// Read a body as a layout, or the `4xx` that says why it isn't one.
 fn body_doc(body: Result<Json<Value>, JsonRejection>) -> Result<Doc, Response> {
     let Json(value) = body.map_err(|e| error(e.status(), &e.body_text()))?;
-    parse(value).map_err(|m| error(StatusCode::UNPROCESSABLE_ENTITY, &m))
+    parse_new(value).map_err(|m| error(StatusCode::UNPROCESSABLE_ENTITY, &m))
 }
 
 async fn save(path: PathBuf, doc: &Doc, whose: &str) -> Response {

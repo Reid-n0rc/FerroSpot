@@ -172,5 +172,8 @@ set -f
 	-v "$out:/out" "$playwright" sh -euc "$capture" _ "$port" "$code" $PAGES
 
 rev=$(git -C "$root" rev-parse --short HEAD 2>/dev/null || echo unknown)
-printf '%s\n' "Captured $(date -u +%Y-%m-%dT%H:%MZ) from image \`$image\` at commit \`$rev\`." >"$out/CAPTURED.md"
-echo "screenshots in $out"
+# This capture's own entry (#816; scripts/captured.sh builds CAPTURED.md).
+entry="$out/captured/$(date -u +%Y-%m-%d)-capture-$rev.md"
+mkdir -p "$out/captured"
+printf '%s\n' "Captured $(date -u +%Y-%m-%dT%H:%MZ) from image \`$image\` at commit \`$rev\`." >"$entry"
+echo "screenshots in $out; say what changed in $entry"

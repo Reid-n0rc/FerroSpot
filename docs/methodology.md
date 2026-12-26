@@ -168,7 +168,8 @@ Run the gates the diff can affect; CI still runs all of them on every push
 
 | The diff touches | Run before pushing |
 |---|---|
-| `crates/**`, `Cargo.*`, `clippy.toml`, `examples/**` | the Rust gates; `UPDATE_GOLDEN=1 cargo test` and a review when rendered INI changes |
+| `crates/**`, `Cargo.*`, `clippy.toml`, `examples/**` | the Rust gates; `UPDATE_GOLDEN=1 cargo test --workspace` and a review when a golden file changes |
+| `img/screenshots/**` | `scripts/captured.sh --check` |
 | `web/**` only | the web gates plus `npm run build` and `npm run build:demo`; skip the Rust gates |
 | `scripts/**`, `container/**`, `rootfs/**` | `shellcheck` and `scripts/shell-tests.sh` |
 | `Dockerfile` | `hadolint Dockerfile` and an image build with `scripts/smoke-test.sh` |
@@ -354,10 +355,10 @@ conflict between two PRs that each passed alone is caught before it lands.
 | Level | What | Where |
 |---|---|---|
 | Unit | Config model, validation rules, INI escaping | `crates/ferrospot-config` |
-| Golden files | Rendered INI compared to checked-in files; regenerate with `UPDATE_GOLDEN=1 cargo test` and review the diff | `crates/ferrospot-config` |
+| Golden files | Rendered INI, imported drafts and the web fixtures, compared to one checked-in file per test or fixture through `golden::check`. A stale or missing file fails with its path and the one update command: `UPDATE_GOLDEN=1 cargo test --workspace`. Run it and review the diff; never merge a golden file by hand (#816) | `crates/ferrospot-config`, `crates/ferrospot` |
 | API | Route behaviour (status codes, error shapes) | `crates/ferrospot` |
 | UI | Component tests (vitest + Testing Library) | `web/src` |
-| Shell | Container helpers, the mosquitto run script, `upstream-refs.sh`, and `screenshots.sh` argument and engine handling, run in a sandbox with stubbed commands | `scripts/shell-tests.sh` |
+| Shell | Container helpers, the mosquitto run script, `upstream-refs.sh`, `screenshots.sh` argument and engine handling, and `captured.sh` (plus a `--check` of the repo's own `img/screenshots/captured/`), run in a sandbox with stubbed commands | `scripts/shell-tests.sh` |
 | Image | Starts, API answers, UI served, services run as non-root, clean stop | `scripts/smoke-test.sh` |
 | Resources | Memory, idle CPU, SD-card writes, a load phase, image and bundle size, headless image (NFR-1) | `scripts/resource-check.sh`, `scripts/size-check.sh`, `scripts/headless-check.sh`; tests in `scripts/resource-tests.sh` |
 | UX (end to end) | Load budgets on a low-end phone, smooth updates, page memory, accessibility, keyboard, key flows, headless operator journey, the app under `/ferrospot` behind Caddy (#205) | `web/e2e`, `scripts/ux-test.sh` |
@@ -572,6 +573,18 @@ running it.
   itself under rootless Podman.
 - They are captured in simulator mode with `examples/simulator.toml` (made-up
   stations and calls), or from the demo build, so they show no personal data.
+- **Say when and how they were captured in an entry of the PR's own**,
+  `img/screenshots/captured/<YYYY-MM-DD>-<topic>.md`
+  ([how](../img/screenshots/captured/README.md)); `screenshots.sh` starts
+  one with the image and commit. Don't edit `CAPTURED.md` or another PR's
+  entry: `scripts/captured.sh` builds `CAPTURED.md` from the entries and it
+  isn't committed, so two PRs with screenshots don't conflict (#816).
+  `scripts/captured.sh --check` (run in CI by `scripts/shell-tests.sh`)
+  refuses a committed `CAPTURED.md`, a misnamed or empty entry and conflict
+  markers.
+- **Merging `main` into a PR with screenshots:** for a conflicting PNG, take
+  neither side by hand. Re-run `scripts/screenshots.sh` (or the PR's own
+  capture script) on the merged branch and commit what it writes.
 - The PR diff shows old and new images side by side; feedback goes in the PR or
   in an issue that links the screenshot.
 

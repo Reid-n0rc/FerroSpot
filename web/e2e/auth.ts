@@ -46,6 +46,6 @@ export async function keepSession(page: Page, url: string): Promise<void> {
  * layout follows the account, and every test signs in as the same admin, so
  * a test that changes the layout or folds a card resets it for the next. */
 export async function resetLayout(request: APIRequestContext, url: string): Promise<void> {
-  const res = await request.put(`${url}/api/v1/me/layout`, { data: { version: 1 }, headers: authHeaders(url) })
+  const res = await request.put(`${url}/api/v1/me/layout`, { data: { version: 2 }, headers: authHeaders(url) })
   if (res.status() !== 204) throw new Error(`resetting the layout: HTTP ${res.status()}`)
 }

@@ -7,3 +7,5 @@ web/playwright-report/
 web/e2e/.auth/
 web/test-results/
 web/playwright-results.json
+# Built by scripts/captured.sh from img/screenshots/captured/ (#816)
+img/screenshots/CAPTURED.md

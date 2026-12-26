@@ -305,7 +305,7 @@ test('the keyboard moves and resizes a card on its handles; the move is kept, ce
       r.url().endsWith('/api/v1/me/layout') &&
       r.request().method() === 'PUT' &&
       r.status() === 204 &&
-      (r.request().postDataJSON() as { desktop: { order: string[] } }).desktop.order[1] === 'radio',
+      (r.request().postDataJSON() as { desktop: { items: { id: string }[] } }).desktop.items[1]?.id === 'radio',
   )
   await page.getByRole('button', { name: 'Reset layout' }).click()
   await page.getByRole('button', { name: 'Move Radio' }).press('ArrowUp')

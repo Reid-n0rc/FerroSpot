@@ -32,12 +32,7 @@ fn paths(config: &Config) -> Vec<String> {
 #[test]
 fn example_renders_expected_ini() {
     let ini = m17_gateway_ini(&example(), &rt()).unwrap().unwrap();
-    let golden = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/m17-gateway.ini");
-    // Regenerate with `UPDATE_GOLDEN=1 cargo test`, then review the diff.
-    if std::env::var_os("UPDATE_GOLDEN").is_some() {
-        std::fs::write(golden, &ini).unwrap();
-    }
-    assert_eq!(ini, std::fs::read_to_string(golden).unwrap());
+    crate::golden::check(crate::golden::file("tests/golden/m17-gateway.ini"), &ini);
 }
 
 #[test]

@@ -851,7 +851,7 @@ describe('desktop layout manager', () => {
     const saved = JSON.parse(window.localStorage.getItem(layoutKey('desktop'))!)
     expect(saved.version).toBe(2)
     expect(saved.items[1]).toEqual({ id: 'radio', x: 6, y: 0, w: 6, h: 18 })
-    expect(saved.order.slice(0, 2)).toEqual(['activity', 'radio'])
+    expect(saved.items[0].id).toBe('activity')
   })
 
   it('gives each card its edit bar and handles, and resizes from the keyboard within its limits (#426)', () => {
@@ -1209,7 +1209,7 @@ describe('optional cards and Add card (#296 part B)', () => {
     expect(screen.queryByRole('button', { name: 'Show Satellites' })).toBeNull()
     // Moving past its slot keeps it in place.
     fireEvent.keyDown(screen.getByRole('button', { name: 'Move Activity' }), { key: 'ArrowUp' })
-    expect(JSON.parse(window.localStorage.getItem(layoutKey('desktop'))!).order.slice(0, 3)).toEqual([
+    expect(JSON.parse(window.localStorage.getItem(layoutKey('desktop'))!).items.map((i: { id: string }) => i.id).slice(0, 3)).toEqual([
       'activity',
       'satellites',
       'now',
@@ -1653,7 +1653,11 @@ describe('layouts on the hotspot (#296)', () => {
 
   it('sends a moved card to the account, keeping the cards it doesn’t know', async () => {
     vi.useFakeTimers()
-    const fetchMock = hotspot({ version: 1, desktop: { order: ['activity', 'aprs', 'now'], hidden: [] } })
+    // A card a later version adds, in a cell of its own (#426).
+    const aprs = { id: 'aprs', x: 0, y: 40, w: 6, h: 8 }
+    const wide = { items: [{ id: 'activity', x: 0, y: 0, w: 6, h: 17 }, aprs], hidden: [] }
+    const narrow = { items: [{ id: 'now', x: 0, y: 0, w: 8, h: 13 }], hidden: [] }
+    const fetchMock = hotspot({ version: 2, desktop: wide, desktop_narrow: narrow })
     signedIn()
     render(<App />)
     await act(async () => {})
@@ -1661,7 +1665,14 @@ describe('layouts on the hotspot (#296)', () => {
     fireEvent.keyDown(screen.getByRole('button', { name: 'Move Radio' }), { key: 'ArrowUp' })
     await act(() => vi.advanceTimersByTimeAsync(SAVE_DELAY_MS))
     const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT')
-    expect(JSON.parse(put![1]!.body as string).desktop.order.slice(0, 4)).toEqual(['activity', 'aprs', 'radio', 'modes'])
+    const body = JSON.parse(put![1]!.body as string)
+    expect(body.version).toBe(2)
+    // The cells this page laid out, with the unknown card where it was, and
+    // the narrow grid's own layout as the hotspot had it.
+    expect(body.desktop.items[0]).toEqual(wide.items[0])
+    expect(body.desktop.items).toContainEqual(aprs)
+    expect(body.desktop.items.map((i: { id: string }) => i.id)).toContain('radio')
+    expect(body.desktop_narrow).toEqual(narrow)
     vi.useRealTimers()
   })
 

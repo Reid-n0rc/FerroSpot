@@ -928,13 +928,7 @@ mod tests {
     fn example_config_renders_expected_ini() {
         let config = crate::load_toml(EXAMPLE).expect("example config is valid");
         let ini = mmdvm_host_ini(&config, &rt()).unwrap();
-        let golden = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/MMDVM-Host.ini");
-        // Regenerate with `UPDATE_GOLDEN=1 cargo test`, then review the diff.
-        if std::env::var_os("UPDATE_GOLDEN").is_some() {
-            std::fs::write(golden, &ini).unwrap();
-        }
-        let expected = std::fs::read_to_string(golden).unwrap();
-        assert_eq!(ini, expected);
+        golden("MMDVM-Host.ini", &ini);
     }
 
     /// The calibration offsets (#438) go into `[Modem]` as signed hertz, and
@@ -947,18 +941,7 @@ mod tests {
         );
         let config = crate::load_toml(&text).expect("example config with offsets is valid");
         let ini = mmdvm_host_ini(&config, &rt()).expect("renders");
-        let path = format!(
-            "{}/tests/golden/MMDVM-Host-offsets.ini",
-            env!("CARGO_MANIFEST_DIR")
-        );
-        // Regenerate with `UPDATE_GOLDEN=1 cargo test`, then review the diff.
-        if std::env::var_os("UPDATE_GOLDEN").is_some() {
-            std::fs::write(&path, &ini).expect("writes the golden file"); // coverage: ignore runs only with UPDATE_GOLDEN=1
-        }
-        assert_eq!(
-            ini,
-            std::fs::read_to_string(&path).expect("golden file exists")
-        );
+        golden("MMDVM-Host-offsets.ini", &ini);
         let plain = mmdvm_host_ini(
             &crate::load_toml(EXAMPLE).expect("example config is valid"),
             &rt(),
@@ -1048,13 +1031,9 @@ mod tests {
 
     const FULL: &str = include_str!("../tests/fixtures/full.toml");
 
+    /// `tests/golden/<name>` is a golden file ([`crate::golden`]).
     fn golden(name: &str, actual: &str) {
-        let path = format!("{}/tests/golden/{name}", env!("CARGO_MANIFEST_DIR"));
-        // Regenerate with `UPDATE_GOLDEN=1 cargo test`, then review the diff.
-        if std::env::var_os("UPDATE_GOLDEN").is_some() {
-            std::fs::write(&path, actual).unwrap();
-        }
-        assert_eq!(actual, std::fs::read_to_string(&path).unwrap(), "{name}");
+        crate::golden::check(crate::golden::file("tests/golden").join(name), actual);
     }
 
     #[test]

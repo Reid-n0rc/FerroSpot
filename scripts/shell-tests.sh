@@ -4,7 +4,8 @@
 # scripts/upstream-refs.sh, scripts/gha-cache-prune.sh (stub gh),
 # scripts/ci-changes.sh and
 # scripts/screenshots.sh (its argument checks and container-engine handling,
-# with stub docker and podman).
+# with stub docker and podman) and scripts/captured.sh (#816; it also checks
+# this repo's own img/screenshots/captured/ entries).
 #
 # Each test runs a copy of the script whose absolute container paths (/data,
 # /run/ferrospot, /usr/share/ferrospot, /usr/local/lib/ferrospot) point into
@@ -1378,7 +1379,11 @@ expect "API and simulator waits run inside Playwright" matches "$capture" '*/api
 expect "removes its container" has "$sb/bin/engine.log" "docker [rm] [-f] [$name]"
 expect "exactly four engine calls (start, logs, capture, remove)" count_is "$sb/bin/engine.log" '' 4
 expect "removes the temp config" tmp_empty
-expect "writes CAPTURED.md" has "$sb/repo/img/screenshots/CAPTURED.md" "from image \`ferrospot:test\`"
+entry=$(ls "$sb/repo/img/screenshots/captured/"*-capture-*.md 2>/dev/null || true)
+expect "writes its own captured/ entry" has "$entry" "from image \`ferrospot:test\`"
+cp -- "$root/scripts/captured.sh" "$sb/repo/scripts/"
+expect "the entry passes captured.sh --check" sh "$sb/repo/scripts/captured.sh" --check
+expect "writes no CAPTURED.md" [ ! -e "$sb/repo/img/screenshots/CAPTURED.md" ]
 
 begin "screenshots: FSP_SIM_SEED and MQTT_PORT overrides"
 s=$(shots)
@@ -1436,6 +1441,71 @@ expect "keeps the exit status" status_is 3
 expect "removes its container" has "$sb/bin/engine.log" "[rm] [-f] [fsp-shots-"
 expect "removes the temp config" tmp_empty
 expect "writes no CAPTURED.md" [ ! -e "$sb/repo/img/screenshots/CAPTURED.md" ]
+expect "writes no captured/ entry" [ ! -e "$sb/repo/img/screenshots/captured" ]
+
+# --- scripts/captured.sh (#816) -------------------------------------------
+# A sandbox repo (a real git index, for the "CAPTURED.md is committed" check)
+# with entries in img/screenshots/captured/.
+
+cap() {
+	mkdir -p "$sb/repo/scripts" "$sb/repo/img/screenshots/captured"
+	cp -- "$root/scripts/captured.sh" "$sb/repo/scripts/"
+	git -C "$sb/repo" init -q
+	c="$sb/repo/img/screenshots/captured"
+	echo "Older entry." >"$c/2026-12-25-older.md"
+	echo "Newer entry." >"$c/2026-12-26-426-b3.md"
+	echo "The log from before." >"$c/history.md"
+	echo "How to write an entry." >"$c/README.md"
+	echo "$sb/repo/scripts/captured.sh"
+}
+
+begin "captured: builds CAPTURED.md, newest first, history last"
+s=$(cap)
+run sh "$s"
+built="$sb/repo/img/screenshots/CAPTURED.md"
+expect "exits 0" status_is 0
+expect "says it is generated" has "$built" "Written by scripts/captured.sh"
+expect "newest, older, then history" [ "$(grep -n entry "$built" | cut -d: -f2-)" = "$(printf 'Newer entry.\nOlder entry.')" ]
+expect "history comes last" [ "$(tail -1 "$built")" = "The log from before." ]
+expect "leaves the folder README out" lacks "$built" "How to write an entry."
+expect "a blank line between entries" [ "$(grep -c '^$' "$built")" -eq 4 ]
+
+begin "captured: --check passes good entries"
+s=$(cap)
+run sh "$s" --check
+expect "exits 0" status_is 0
+expect "prints nothing" [ ! -s "$out" ]
+
+begin "captured: --check refuses bad entries"
+s=$(cap)
+c="$sb/repo/img/screenshots/captured"
+echo "x" >"$c/notes.md"
+echo "x" >"$c/2026-12-26-Big_Topic.md"
+printf '\n  \n' >"$c/2026-12-26-empty.md"
+printf '<<<<<<< HEAD\na\n=======\nb\n>>>>>>> main\n' >"$c/2026-12-26-merged.md"
+echo "old log" >"$sb/repo/img/screenshots/CAPTURED.md"
+git -C "$sb/repo" add img/screenshots/CAPTURED.md
+run sh "$s" --check
+expect "exits 1" status_is 1
+expect "names the wrong file name" has "$out" "captured/notes.md: name an entry <YYYY-MM-DD>-<topic>.md"
+expect "refuses capitals and underscores" has "$out" "captured/2026-12-26-Big_Topic.md: the topic may hold only"
+expect "refuses an empty entry" has "$out" "captured/2026-12-26-empty.md is empty"
+expect "refuses conflict markers" has "$out" "captured/2026-12-26-merged.md holds merge conflict markers"
+expect "refuses a committed CAPTURED.md, naming the fix" has "$out" "is committed, but it is generated now: move the text into img/screenshots/captured/<YYYY-MM-DD>-<topic>.md and run scripts/captured.sh"
+expect "leaves the good entries alone" lacks "$out" "older"
+
+begin "captured: usage"
+s=$(cap)
+run sh "$s" --write
+expect "exits 2" status_is 2
+expect "prints usage" has "$out" "Usage:"
+mv "$sb/repo/img/screenshots/captured" "$sb/repo/img/screenshots/gone"
+run sh "$s" --check
+expect "no captured/ folder exits 1" status_is 1
+
+begin "captured: this repo's entries pass --check"
+run sh "$root/scripts/captured.sh" --check
+expect "exits 0" status_is 0
 
 echo "shell-tests: $((checks - failures))/$checks checks passed"
 [ "$failures" -eq 0 ]
