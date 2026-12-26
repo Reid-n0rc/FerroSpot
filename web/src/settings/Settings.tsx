@@ -179,6 +179,10 @@ export default function Settings({ page }: { page?: string }) {
   useEffect(() => {
     void loadEditor(base)
   }, [base])
+  // The page's lazy sections download beside the config, not after it (#671).
+  useEffect(() => {
+    for (const s of spec?.sections ?? []) if ('preload' in s) void s.preload?.()
+  }, [spec])
   // Leaving the page with unsaved changes asks first (docs/ux.md).
   useEffect(() => {
     if (!dirty) return
