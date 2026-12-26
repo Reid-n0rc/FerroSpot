@@ -317,7 +317,8 @@ describe('Activity page: windowing in the app shell', () => {
     render(<App />)
     FakeEventSource.last!.emit('open')
     sendHistory(Array.from({ length: 500 }, (_, i) => makeCall(10 + i * 30, { from: `K${i}ABC` })))
-    expect(observed).toHaveLength(1)
+    // The list's one; the rail watches its own size (#713).
+    expect(observed.filter((el) => !el.closest('.sidebar'))).toHaveLength(1)
     const main = screen.getByRole('main')
     // Scroll 4000 px down <main>: rows 97–107 are in view (the list starts 100 px down).
     scrolled = 4000

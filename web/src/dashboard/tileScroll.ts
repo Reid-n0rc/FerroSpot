@@ -4,7 +4,8 @@
 // Content that grows past that (the Satellite list, Health's rows, a card
 // opened from its fold) scrolls in the tile's body under its fixed header, so
 // no card moves to another page while it is looked at, and the page, the
-// pager and the document never scroll vertically. The maths is pure; the DOM
+// pager and the document never scroll vertically. In the short class (#713)
+// no card is bounded and the document scrolls instead. The maths is pure; the DOM
 // part reads every slot first and then writes, once per measure (NFR-1).
 import { t } from '../i18n/index.ts'
 
@@ -59,6 +60,20 @@ export function tileBounds<T>(
     }
   }
   return out
+}
+
+/** The pager's bounds: `tileBounds`, or none at all in the short class
+ * (#713), where every card has its natural height and the document scrolls.
+ * With none, `applyTileBounds` takes every bound and scroll region away. */
+export function pagerBounds<T>(
+  short: boolean,
+  pages: readonly (readonly T[])[],
+  packed: (item: T) => number,
+  natural: (item: T) => number,
+  room: number,
+  gap: number,
+): Map<T, number> {
+  return short ? new Map() : tileBounds(pages, packed, natural, room, gap)
 }
 
 /** A page's columns, filled top to bottom by packed height (as `packPages`). */

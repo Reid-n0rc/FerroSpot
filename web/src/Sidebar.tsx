@@ -6,6 +6,7 @@ import { t } from './i18n/index.ts'
 import Icon, { type IconName } from './icons.tsx'
 import Link from './Link.tsx'
 import { leave } from './location.ts'
+import { markScroll } from './railScroll.ts'
 import { SECTIONS, type Route } from './routes.ts'
 import { loadCollapsed, saveCollapsed } from './sidebarPrefs.ts'
 import { nextThemePref, themeLabel, useThemePref, type ThemePref } from './theme.ts'
@@ -141,10 +142,18 @@ export default function Sidebar({ current }: { current?: Route }) {
     saveCollapsed(window.localStorage, !collapsed)
     setCollapsed(!collapsed)
   }
+  const aside = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const el = aside.current
+    if (!el || typeof ResizeObserver !== 'function') return
+    const sizes = new ResizeObserver(() => markScroll(el))
+    for (const part of [el, ...el.children]) sizes.observe(part)
+    return () => sizes.disconnect()
+  }, [])
   const operate = SECTIONS.filter((s) => s.id !== 'settings')
   const settings = SECTIONS.find((s) => s.id === 'settings')!
   return (
-    <aside className="sidebar" data-collapsed={collapsed || undefined}>
+    <aside className="sidebar" data-collapsed={collapsed || undefined} ref={aside}>
       <Link to="/" className="brand" title={t('sidebar.brand')}>
         <span className="brand-mark">
           <BrandIcon size={22} />

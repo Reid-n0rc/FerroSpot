@@ -4,6 +4,7 @@ import {
   clearTileBounds,
   measureSlot,
   onTileScroll,
+  pagerBounds,
   tileBounds,
   TILE_FLOOR,
   updateMore,
@@ -76,6 +77,17 @@ function slot(card: string, { h, client, scroll, folded = false }: { h: number; 
   return { el, body }
 }
 
+describe('pagerBounds (#713)', () => {
+  it('bounds as tileBounds does, and nothing in the short class', () => {
+    const pages = [['a', 'b']]
+    const natural = of({ a: 900, b: 200 })
+    expect(pagerBounds(false, pages, of({ a: 300, b: 200 }), natural, 500, 10)).toEqual(
+      tileBounds(pages, of({ a: 300, b: 200 }), natural, 500, 10),
+    )
+    expect(pagerBounds(true, pages, of({ a: 300, b: 200 }), natural, 500, 10).size).toBe(0)
+  })
+})
+
 describe('the DOM side', () => {
   afterEach(() => vi.restoreAllMocks())
 
@@ -135,6 +147,16 @@ describe('the DOM side', () => {
     expect(b.el.style.maxHeight).toBe('')
     for (const attr of ['role', 'aria-label', 'tabindex', 'data-overflow', 'data-more']) expect(a.body).not.toHaveAttribute(attr)
     expect(a.body.style.getPropertyValue('--tile-room')).toBe('')
+  })
+
+  it('caps no card in the short class (#713): no bound, no region, no fade', () => {
+    const a = slot('Satellites', { h: 300, client: 250, scroll: 600 })
+    const sizes = new Map<string, SlotSize>([['Satellites', { natural: 650, chrome: 50 }]])
+    applyTileBounds([a.el], new Map([['Satellites', 300]]), sizes)
+    expect(a.body).toHaveAttribute('role', 'region')
+    applyTileBounds([a.el], pagerBounds(true, [['Satellites']], () => 300, () => 650, 300, 10), sizes)
+    expect(a.el.style.maxHeight).toBe('')
+    for (const attr of ['role', 'aria-label', 'tabindex', 'data-overflow', 'data-more']) expect(a.body).not.toHaveAttribute(attr)
   })
 
   it('clears every bound and region', () => {

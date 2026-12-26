@@ -165,6 +165,12 @@
   --tabbar-h: calc(3.5rem + 1px);
   --sidebar-w: 13.75rem;
   --rail-w: 4rem;
+  /* Cards and the page around them: a card's padding, the gap between
+   * cards, and main's padding (its top, and its other sides). */
+  --card-pad: var(--space-4);
+  --card-gap: var(--space-4);
+  --page-pad-top: var(--space-3);
+  --page-pad: var(--space-4);
   --motion: 160ms;
   --motion-beat: 300ms;
   --motion-loop: 1.6s;
@@ -173,6 +179,16 @@
 
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+}
+
+/* The short class (#713): the dashboard on a screen at most 500 px tall
+ * below 1024 px wide (SHORT_QUERY in deviceClass.ts, which sets
+ * `.dashboard[data-short]`) packs its cards closer. Type sizes stay. */
+main:has(.dashboard[data-short]) {
+  --card-pad: var(--space-3);
+  --card-gap: var(--space-2);
+  --page-pad-top: var(--space-2);
+  --page-pad: var(--space-2);
 }
 
 /* A manual choice overrides the system preference. */

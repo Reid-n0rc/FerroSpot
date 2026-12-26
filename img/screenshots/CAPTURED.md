@@ -1,5 +1,25 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+New for #713 part A1 (the short class: one column at natural height, the
+document scrolls; fs-ux's UI criteria lines 1 to 10, 13, 28, 29 and 39) on
+2026-12-24, from `vite build --mode demo` of the branch merged with `main` @
+`3930997f` (#659 merged; #130's tab bar marker in), Playwright 1.66 (Chromium,
+the pinned image, `--disable-dev-shm-usage`), reduced motion, signed in, UTC,
+clock 2026-12-23 12:00:24Z (a DMR call on air), demo notice dismissed, 1×,
+viewport only: `dashboard-short-844x390-dark` (touch) and
+`dashboard-short-800x480-dark` (mouse): the Now card whole in one column, the
+page scrolling on below; `dashboard-short-320x256-light` (touch, a desktop at
+400 %): Now's top under the bar and the tab bar, nothing sideways. The bar is
+still 48 px and the pencil and dots rows stay (parts A2 and B). No other image
+changes: no existing scene is at most 500 px tall below 1024 px wide. All
+three were shot again on that merge: only `dashboard-short-320x256-light`
+changed (the marker over *Dashboard*); the other two came out byte for byte
+the same. Checked again on 2026-12-25 on the branch merged with `main` @
+`68305ba8` (the takeover of #719): the three scenes look the same, apart
+from the on-air timer, which follows the moment of capture, so the images
+are kept. Measured in that build: the Now card whole in one column (468, 462
+and 522 px tall), the bar 48 px, nothing sideways.
+
 Taken for #490 part C (the DMR ID fix's confirm block) on 2026-12-25 from
 `vite build --mode demo` of the branch on `main` @ `7579b4e7`, Playwright 1.66
 (Chromium, the pinned image), reduced motion, 2× pixels, demo clock as it ran.
