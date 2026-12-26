@@ -20,6 +20,10 @@ mod cw_id;
 mod dmrid;
 mod dstar;
 mod feed;
+/// The golden-file helper, shared with `ferrospot-config` (#816).
+#[cfg(test)]
+#[path = "../../ferrospot-config/src/golden.rs"]
+mod golden;
 mod gps;
 mod hat;
 mod healthcheck;

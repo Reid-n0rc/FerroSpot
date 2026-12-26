@@ -74,7 +74,7 @@ These rules apply to every Markdown file, including `README.md`, `AGENTS.md`, an
   - Never expose raw `toml::de::Error::to_string()` snippets (which reproduce raw source lines) on status/API responses, nor `err.message()`, which can quote a value of the wrong type. Report config mistakes through `ferrospot_config::diagnostic` (`LoadError::diagnostics`): line and column, a hint, and only there an excerpt of the line with secret values masked. Responses about the file on disk (`/config/status`) leave the excerpt out.
 - **Config & INI rendering:**
   - Every generated G4KLX INI file must go through `ferrospot_config::ini` (rejecting control characters, invalid sections/keys, and lines approaching G4KLX's 500-byte `fgets` buffer, and quoting values as required by `Conf.cpp`).
-  - Keep golden INI fixtures under `crates/ferrospot-config/tests/golden/` in sync (`UPDATE_GOLDEN=1 cargo test`) and review every golden diff line by line.
+  - Keep golden INI fixtures under `crates/ferrospot-config/tests/golden/` in sync (`UPDATE_GOLDEN=1 cargo test --workspace`) and review every golden diff line by line. A new golden test gets a file of its own and goes through `golden::check`, so a stale file names itself and the update command (#816).
 - **Concurrency & I/O:**
   - Do not block Tokio worker threads with synchronous filesystem I/O, `s6-svc` subprocesses, or large TOML parses (`spawn_blocking` + bounded timeouts).
   - Write sensitive files atomically using unique temp filenames opened with `.create_new(true).mode(0o600)` (`O_EXCL`) and fd-based permissions before writing.
