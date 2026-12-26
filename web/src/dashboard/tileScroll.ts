@@ -166,15 +166,19 @@ function setOverflow(slot: HTMLElement, body: HTMLElement, over: boolean): void 
 /** The desktop grid (#426), where the stored layout gives each card its
  * cell: a body taller than its cell becomes the scroll region, with the room
  * it shows. Nothing is bounded or moved here; the grid already did that. */
-export function markCellOverflow(slot: HTMLElement): void {
-  const body = bodyOf(slot)
-  if (!body) return
-  const over = !slot.querySelector('.tile[data-collapsed]') && body.scrollHeight > body.clientHeight + 1
-  if (over) {
-    const room = `${body.clientHeight}px`
-    if (body.style.getPropertyValue('--tile-room') !== room) body.style.setProperty('--tile-room', room)
+export function markCellOverflow(slots: Iterable<HTMLElement>): void {
+  // Every size is read before anything is written, so the browser lays the
+  // page out once for all the cards, not once for each (#267).
+  const read = [...slots].flatMap((slot) => {
+    const body = bodyOf(slot)
+    if (!body) return []
+    const room = body.clientHeight
+    return [{ slot, body, room, over: !slot.querySelector('.tile[data-collapsed]') && body.scrollHeight > room + 1 }]
+  })
+  for (const { slot, body, room, over } of read) {
+    if (over && body.style.getPropertyValue('--tile-room') !== `${room}px`) body.style.setProperty('--tile-room', `${room}px`)
+    setOverflow(slot, body, over)
   }
-  setOverflow(slot, body, over)
 }
 
 /** The height a slot needs for its folded tile (#426): the header, which

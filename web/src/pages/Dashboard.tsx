@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
 import { useAvailableCards } from '../dashboard/availability.ts'
+import { cardPref } from '../dashboard/collapse.ts'
 import FirstStart from '../dashboard/FirstStart.tsx'
 import { LiveCard } from '../dashboard/live.tsx'
 import { migrateSatellitesPref } from '../dashboard/migrate.ts'
@@ -213,6 +214,9 @@ function Toolbar({
 /** The cards the desktop grid can show, with their sizes and limits. */
 const DESKTOP_SPECS: Specs = Object.fromEntries(cardsFor('desktop').map((id) => [id, GRID_SPECS[id]!]))
 
+const sameRows = (a: Readonly<Record<string, number>>, b: Readonly<Record<string, number>>) =>
+  Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((id) => a[id] === b[id])
+
 /** The cards that are folded now, with the rows each one's header takes,
  * read from what is drawn: each card keeps its own fold (some open for a
  * problem), and the page reads no live data (#35). Read before the first
@@ -222,7 +226,12 @@ const DESKTOP_SPECS: Specs = Object.fromEntries(cardsFor('desktop').map((id) => 
  * out and before it paints, never in the effect itself, which would force a
  * layout of the whole page inside React's first render (#267). */
 function useFolded(grid: RefObject<HTMLElement | null>, editing: boolean): Readonly<Record<string, number>> {
-  const [folded, setFolded] = useState<Readonly<Record<string, number>>>({})
+  // Starts from the remembered folds, which is what the cards draw unless
+  // one is open for a problem: the first render is then already the right
+  // one, and the dashboard isn't drawn twice on load (#267).
+  const [folded, setFolded] = useState<Readonly<Record<string, number>>>(() =>
+    Object.fromEntries(cardPref.get().collapsed.map((id) => [id, FOLDED_LIMITS.minH])),
+  )
   useLayoutEffect(() => {
     const el = grid.current
     if (!el) return
@@ -240,7 +249,7 @@ function useFolded(grid: RefObject<HTMLElement | null>, editing: boolean): Reado
           next[id] = measured.get(id) ?? FOLDED_LIMITS.minH
         } else measured.delete(id)
       }
-      setFolded((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
+      setFolded((prev) => (sameRows(prev, next) ? prev : next))
     }
     const measure = () => {
       const style = getComputedStyle(el)
@@ -282,7 +291,7 @@ function useCellScroll(grid: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
     const el = grid.current
     if (!el || typeof ResizeObserver !== 'function') return
-    const mark = () => el.querySelectorAll<HTMLElement>(':scope > [data-card]').forEach(markCellOverflow)
+    const mark = () => markCellOverflow(el.querySelectorAll<HTMLElement>(':scope > [data-card]'))
     const sizes = new ResizeObserver(mark)
     const watch = () => {
       el.querySelectorAll('.tile-body-inner, .tile-body-inner > *').forEach((part) => sizes.observe(part))
