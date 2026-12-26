@@ -172,6 +172,32 @@ describe('the layout document', () => {
     expect(store.getItem(NARROW_KEY)).toBeNull()
   })
 
+  it('keeps the narrow layout and the cells when this browser stores the same desktop layout as version 2 (#426)', () => {
+    // What the grid writes after an edit on the wide grid: cells, and the
+    // order and hidden the hotspot keeps.
+    const wide = JSON.stringify({
+      version: 2,
+      items: [{ id: 'activity', x: 0, y: 0, w: 6, h: 4 }],
+      hidden: SERVER.desktop!.hidden,
+      order: SERVER.desktop!.order,
+    })
+    store.setItem(DESKTOP, wide)
+    store.setItem(NARROW_KEY, '{"version":2,"items":[],"hidden":[]}')
+    // Another browser changed only the phone and the folds.
+    writeLocal(store, { ...SERVER, phone: { pages: [['radio']], hidden: [] }, folded: { collapsed: ['now'] } })
+    expect(store.getItem(NARROW_KEY)).not.toBeNull()
+    expect(store.getItem(DESKTOP)).toBe(wide)
+    expect(store.getItem(PHONE)).toBe('{"pages":[["radio"]],"hidden":[]}')
+    // Nothing stored and nothing on the hotspot is the same layout too.
+    store.removeItem(DESKTOP)
+    writeLocal(store, { ...SERVER, desktop: null })
+    expect(store.getItem(NARROW_KEY)).not.toBeNull()
+    // A different order drops it.
+    store.setItem(DESKTOP, wide)
+    writeLocal(store, { ...SERVER, desktop: { order: ['now'], hidden: [] } })
+    expect(store.getItem(NARROW_KEY)).toBeNull()
+  })
+
   it('puts unknown ids back where they were', () => {
     expect(keepUnknown(undefined, ['now'])).toEqual(['now'])
     expect(keepUnknown(['sat', 'now', 'radio', 'm17', 'x2'], ['radio', 'now'])).toEqual(['sat', 'radio', 'm17', 'x2', 'now'])

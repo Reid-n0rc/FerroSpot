@@ -172,9 +172,14 @@ export function writeLocal(storage: Storage_, doc: LayoutDoc): void {
   const json = (v: unknown) => (v === null ? null : JSON.stringify(v))
   // The narrow grid's own layout stays in this browser (#426): another
   // desktop layout (another account's, or the default after a sign-out)
-  // takes it along, so the narrow grid is that layout scaled again.
-  if (read(storage, layoutKey('desktop')) !== json(doc.desktop)) write(storage, NARROW_KEY, null)
-  write(storage, layoutKey('desktop'), json(doc.desktop))
+  // takes it along, so the narrow grid is that layout scaled again. The
+  // same layout keeps both, and this browser's key too: it is compared as
+  // the hotspot keeps it (order and hidden), and the cells it also holds
+  // (version 2, grid/view.ts) stay in this browser.
+  if (json(grid(readJson(storage, layoutKey('desktop')))) !== json(doc.desktop)) {
+    write(storage, NARROW_KEY, null)
+    write(storage, layoutKey('desktop'), json(doc.desktop))
+  }
   write(storage, layoutKey('tablet'), json(doc.tablet))
   write(storage, layoutKey('phone'), json(doc.phone))
   const f = doc.folded
