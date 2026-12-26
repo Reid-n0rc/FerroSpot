@@ -22,7 +22,7 @@ enum Reply {
 }
 
 /// A fake reflector at `at`: its port, and the datagrams it got within a
-/// second (after an `ACKN`, up to the `DISC`).
+/// second (after any answer but a `NACK`, up to the `DISC`).
 async fn reflector_on(at: SocketAddr, reply: Reply) -> (u16, JoinHandle<Vec<Vec<u8>>>) {
     let socket = UdpSocket::bind(at).await.unwrap();
     let port = socket.local_addr().unwrap().port();
@@ -44,7 +44,7 @@ async fn reflector_on(at: SocketAddr, reply: Reply) -> (u16, JoinHandle<Vec<Vec<
         for a in answers {
             socket.send_to(a, from).await.unwrap();
         }
-        if answers.last() == Some(&b"ACKN".as_slice())
+        if !matches!(reply, Reply::Nack)
             && let Ok(Ok((n, _))) = tokio::time::timeout(wait, socket.recv_from(&mut buf)).await
         {
             got.push(buf[..n].to_vec());
@@ -64,7 +64,7 @@ fn test(host: &str, port: u16, wait: Duration) -> Probe<'_> {
         port,
         callsign: CALL,
         module: b'C',
-        policy: AddressPolicy::PublicOrLoopback,
+        reach: Reach::PublicOrLoopback,
         current: None,
         wait,
     }
@@ -107,15 +107,23 @@ async fn ackn_is_reachable_and_the_test_disconnects() {
 
 #[tokio::test]
 async fn every_other_answer_has_its_kind() {
-    for (reply, want) in [
-        (Reply::Nack, Kind::Refused),
-        (Reply::Other, Kind::WrongProtocol),
-        (Reply::Silent, Kind::Timeout),
+    // A NACK took no client, so nothing follows it; after no answer, or an
+    // answer that isn't M17, a best-effort DISC goes in case an ACKN was late.
+    for (reply, want, disc) in [
+        (Reply::Nack, Kind::Refused, false),
+        (Reply::Other, Kind::WrongProtocol, true),
+        (Reply::Silent, Kind::Timeout, true),
     ] {
         let (port, fake) = reflector(reply).await;
         let out = run("127.0.0.1", port, Duration::from_millis(300)).await;
         assert_eq!((out.kind, out.ms), (want, None));
-        assert_eq!(fake.await.unwrap().len(), 1, "no DISC without an ACKN");
+        let got = fake.await.unwrap();
+        if disc {
+            assert_eq!(got.len(), 2, "{want:?}");
+            assert_eq!(got[1], [b"DISC".as_slice(), &CALL].concat());
+        } else {
+            assert_eq!(got.len(), 1, "no DISC after a NACK");
+        }
     }
 }
 
@@ -175,6 +183,34 @@ async fn the_current_link_is_never_sent_to() {
     }
 }
 
+/// A host with several addresses: if any one the policy allows is the
+/// current link, nothing goes to any of them.
+#[tokio::test]
+async fn a_host_with_several_addresses_never_reaches_the_current_link() {
+    let all: Vec<IpAddr> = tokio::net::lookup_host(("localhost", 0))
+        .await
+        .map_or_default(|a| a.map(|a| a.ip()).collect());
+    let has = |s: &str| all.contains(&s.parse().unwrap());
+    if !(has("127.0.0.1") && has("::1")) {
+        // Some hosts files give `localhost` one address only.
+        return;
+    }
+    let (port, fake) = reflector(Reply::Ackn).await;
+    // The test would go to 127.0.0.1 (IPv4 first); the current link is ::1.
+    let cur = M17Reflector {
+        name: "M17-CUR".into(),
+        address: "::1".into(),
+        port,
+    };
+    let out = probe(Probe {
+        current: Some(&cur),
+        ..test("localhost", port, Duration::from_secs(2))
+    })
+    .await;
+    assert_eq!(out.kind, Kind::Linked);
+    assert_eq!(fake.await.unwrap(), Vec::<Vec<u8>>::new(), "nothing sent");
+}
+
 #[tokio::test]
 async fn refused_addresses_are_never_sent_to() {
     for (host, want) in [
@@ -185,7 +221,7 @@ async fn refused_addresses_are_never_sent_to() {
         ("192.0.2.1", Kind::NeverAllowed),
     ] {
         let out = probe(Probe {
-            policy: AddressPolicy::PublicOnly,
+            reach: Reach::PublicOnly,
             ..test(host, 17000, Duration::ZERO)
         })
         .await;
@@ -196,11 +232,24 @@ async fn refused_addresses_are_never_sent_to() {
 #[test]
 fn the_policy_never_admits_this_machine() {
     let ip = |s: &str| s.parse::<IpAddr>().unwrap();
-    assert_eq!(admit(AddressPolicy::OwnNetwork, ip("10.1.2.3")), Ok(()));
-    assert_eq!(admit(AddressPolicy::PublicOnly, ip("1.1.1.1")), Ok(()));
-    for policy in [AddressPolicy::PublicOnly, AddressPolicy::OwnNetwork] {
-        assert_eq!(admit(policy, ip("127.0.0.1")), Err(Kind::NeverAllowed));
-        assert_eq!(admit(policy, ip("::1")), Err(Kind::NeverAllowed));
+    assert_eq!(admit(Reach::OwnNetwork, ip("10.1.2.3")), Ok(()));
+    assert_eq!(admit(Reach::PublicOnly, ip("1.1.1.1")), Ok(()));
+    // Every `Reach` a production build has; `OwnNetwork` is the widest. No
+    // `Reach` means "any", so nothing can widen this further.
+    for reach in [Reach::PublicOnly, Reach::OwnNetwork] {
+        for never in [
+            "127.0.0.1",
+            "::1",
+            "169.254.169.254",
+            "fe80::1",
+            "192.0.2.1",
+        ] {
+            assert_eq!(
+                admit(reach, ip(never)),
+                Err(Kind::NeverAllowed),
+                "{reach:?} {never}"
+            );
+        }
     }
     // This machine's own outward address, which it can bind: refused even
     // where its range is allowed (connecting UDP sends nothing).
@@ -208,10 +257,7 @@ fn the_policy_never_admits_this_machine() {
     s.connect("192.0.2.1:9")
         .expect("a route to pick an address by");
     let own = s.local_addr().unwrap().ip();
-    assert_eq!(
-        admit(AddressPolicy::OwnNetwork, own),
-        Err(Kind::NeverAllowed)
-    );
+    assert_eq!(admit(Reach::OwnNetwork, own), Err(Kind::NeverAllowed));
 }
 
 #[test]
