@@ -1338,16 +1338,8 @@ enabled = false
         s.radio_name = Some("ferro-pi5".to_owned());
         let mut text = serde_json::to_string_pretty(&s).unwrap();
         text.push('\n');
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../web/src/fixtures/station-snapshot.json");
-        if std::env::var_os("UPDATE_GOLDEN").is_some() {
-            // coverage: ignore-start runs only with UPDATE_GOLDEN=1, to regenerate the fixture
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(&path, &text).unwrap();
-            // coverage: ignore-end
-        }
-        let want = std::fs::read_to_string(&path).unwrap();
-        assert_eq!(text, want, "regenerate with UPDATE_GOLDEN=1 cargo test");
+        let path = crate::golden::file("../../web/src/fixtures/station-snapshot.json");
+        crate::golden::check(path, &text);
     }
 
     /// Worst case: every string at its cap, every list at its cap. Sizes

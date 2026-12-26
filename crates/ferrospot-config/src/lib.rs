@@ -10,6 +10,8 @@ pub mod diff;
 pub mod dmr_id;
 pub mod dmr_presets;
 pub mod dstar_hosts;
+#[cfg(test)]
+pub(crate) mod golden;
 pub mod gps;
 pub mod hosts;
 pub mod import;
@@ -290,32 +292,22 @@ mod tests {
 
     /// The schema the web editor generates its forms from (#40), as the
     /// server sends it, shared with the web tests and the demo build.
-    /// Regenerate with `UPDATE_GOLDEN=1 cargo test`, then review the diff.
+    /// A golden file ([`crate::golden`]).
     #[test]
     fn json_schema_matches_the_web_fixture() {
         let mut text = serde_json::to_string_pretty(&json_schema()).unwrap();
         text.push('\n');
-        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../web/src/fixtures/config-schema.json");
-        if std::env::var_os("UPDATE_GOLDEN").is_some() {
-            std::fs::write(&path, &text).unwrap(); // coverage: ignore runs only with UPDATE_GOLDEN=1
-        }
-        let want = std::fs::read_to_string(&path).unwrap();
-        assert_eq!(text, want, "regenerate with UPDATE_GOLDEN=1 cargo test");
+        let path = crate::golden::file("../../web/src/fixtures/config-schema.json");
+        crate::golden::check(path, &text);
     }
 
     /// `GET /api/v1/config` of the full fixture, which the web editor's TOML
-    /// reader and writer are tested against (#40). Regenerate as above.
+    /// reader and writer are tested against (#40). A golden file as above.
     #[test]
     fn redacted_toml_matches_the_web_fixture() {
         let text = secrets::redacted_toml(include_str!("../tests/fixtures/full.toml")).unwrap();
-        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../web/src/fixtures/config-redacted.toml");
-        if std::env::var_os("UPDATE_GOLDEN").is_some() {
-            std::fs::write(&path, &text).unwrap(); // coverage: ignore runs only with UPDATE_GOLDEN=1
-        }
-        let want = std::fs::read_to_string(&path).unwrap();
-        assert_eq!(text, want, "regenerate with UPDATE_GOLDEN=1 cargo test");
+        let path = crate::golden::file("../../web/src/fixtures/config-redacted.toml");
+        crate::golden::check(path, &text);
     }
 
     /// `[web] lookup` (#304): QRZ.com unless set, so a config from before

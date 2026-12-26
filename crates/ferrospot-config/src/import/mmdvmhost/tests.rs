@@ -18,17 +18,9 @@ fn golden(name: &str, text: &str) -> Draft {
     let (draft, report) = run(text);
     let draft = draft.unwrap();
     let toml = crate::secrets::to_toml(&crate::secrets::redact(&draft.config));
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/import");
-    let report = report.to_string();
-    // Regenerate with `UPDATE_GOLDEN=1 cargo test`, then review the diff.
-    if std::env::var_os("UPDATE_GOLDEN").is_some() {
-        std::fs::create_dir_all(dir).unwrap();
-        std::fs::write(format!("{dir}/{name}.toml"), &toml).unwrap();
-        std::fs::write(format!("{dir}/{name}.report"), &report).unwrap();
-    }
-    let read = |ext| std::fs::read_to_string(format!("{dir}/{name}.{ext}")).unwrap();
-    assert_eq!(toml, read("toml"));
-    assert_eq!(report, read("report"));
+    let dir = crate::golden::file("tests/golden/import");
+    crate::golden::check(dir.join(format!("{name}.toml")), &toml);
+    crate::golden::check(dir.join(format!("{name}.report")), &report.to_string());
     // The draft is a config FerroSpot reads back as it is.
     let back: Config = toml::from_str(&crate::secrets::to_toml(&draft.config)).unwrap();
     assert_eq!(back, draft.config);
