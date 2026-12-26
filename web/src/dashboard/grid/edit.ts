@@ -5,7 +5,7 @@
 // isn't in the way and keeps its own cells.
 import { t } from '../../i18n/index.ts'
 import { COLUMNS } from './breakpoints.ts'
-import { type Change, compactUp, type Item, type Limit, type Limits, resizeTo, restore, step } from './geometry.ts'
+import { type Change, compactUp, type Item, type Limit, type Limits, moveTo, resizeTo, restore, step } from './geometry.ts'
 import type { Delta } from './pointer.ts'
 import type { GridLayout, Specs } from './store.ts'
 
@@ -27,8 +27,9 @@ export interface Edit {
   limit?: Limit
 }
 
-/** A step (`Delta`), or a height in rows (*Fit to content*). */
-export type EditOp = Delta | { rows: number }
+/** A step (`Delta`), a height in rows (*Fit to content*), or a cell or a
+ * size a drag snapped to. */
+export type EditOp = Delta | { rows: number } | { x: number; y: number } | { w: number; h: number }
 
 export function editCard(wide: GridLayout, id: string, op: EditOp, absent: readonly string[], specs: Specs): Edit {
   const drawn = compactUp(wide.items.filter((i) => !absent.includes(i.id)))
@@ -37,7 +38,11 @@ export function editCard(wide: GridLayout, id: string, op: EditOp, absent: reado
   const change: Change =
     'rows' in op
       ? resizeTo(drawn, id, before.w, op.rows, limits, COLUMNS.desktop)
-      : step(drawn, id, op, limits, COLUMNS.desktop)
+      : 'w' in op
+        ? resizeTo(drawn, id, op.w, op.h, limits, COLUMNS.desktop)
+        : 'x' in op
+          ? moveTo(drawn, id, op.x, op.y, COLUMNS.desktop)
+          : step(drawn, id, op, limits, COLUMNS.desktop)
   const item = change.items.find((i) => i.id === id)!
   const changed = (['x', 'y', 'w', 'h'] as const).some((k) => item[k] !== before[k])
   if (!changed) return { layout: wide, item, changed, pushed: 0, limit: change.limit ?? 'edge' }

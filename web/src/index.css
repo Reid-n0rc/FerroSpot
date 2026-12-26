@@ -367,6 +367,57 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* --- Dragging the handles (#426) --------------------------------------------
+ * Faint guides show the columns while the wide grid is edited; they carry no
+ * meaning of their own. */
+.grid[data-guides] {
+  /* A column, then a gap; the columns fill the width exactly, so this reads
+   * the same in RTL. */
+  background-image: repeating-linear-gradient(
+    to right,
+    var(--grid-guide) 0 calc((100% - (var(--grid-columns) - 1) * var(--card-gap)) / var(--grid-columns)),
+    transparent 0 calc((100% - (var(--grid-columns) - 1) * var(--card-gap)) / var(--grid-columns) + var(--card-gap))
+  );
+}
+
+/* Only empty cells show them: a card's slot (with the gap under its edit
+ * bar) covers its own. */
+.grid[data-guides] > .card-slot {
+  background: var(--page);
+}
+
+.grid-move {
+  cursor: grab;
+}
+
+.grid-resize {
+  cursor: nwse-resize;
+}
+
+[dir='rtl'] .grid-resize {
+  cursor: nesw-resize;
+}
+
+.grid[data-dragging] {
+  cursor: grabbing;
+  user-select: none;
+}
+
+/* The dragged card, over the others, follows the pointer. */
+.grid > .card-slot[data-held] {
+  z-index: var(--z-popover);
+  box-shadow: var(--shadow);
+}
+
+/* Where the dragged card will land: dashed, so it isn't told by colour
+ * alone, in the accent (never a fault or warning tone). */
+.grid-placeholder {
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius-card);
+  background: var(--accent-bg);
+  pointer-events: none;
+}
+
 /* --- Phone and tablet: pages that fit the viewport ------------------------ */
 
 .dashboard[data-device='phone'],

@@ -964,6 +964,81 @@ describe('desktop layout manager', () => {
     expect(status().textContent).not.toBe(said)
   })
 
+  it('drags a card by its handles: cells, placeholder, push-down, Escape and the drop (#426)', () => {
+    // A 1200 px grid of 24 px rows and 16 px gaps: a column every 101⅓ px, a row every 40.
+    const real = window.getComputedStyle.bind(window)
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) =>
+      el.classList.contains('grid') ? ({ gridAutoRows: '24px', rowGap: '16px', direction: 'ltr' } as CSSStyleDeclaration) : real(el, pseudo),
+    )
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1200)
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ width: 288, height: 304 } as DOMRect)
+    const col = (1200 - 11 * 16) / 12 + 16
+    mockViewport(1440)
+    render(<App />)
+    feed()
+    edit()
+    const handle = (name: string) => screen.getByRole('button', { name })
+    const row = (id: string) => document.querySelector<HTMLElement>(`[data-card="${id}"]`)!.style.gridRow
+    const placeholder = () => document.querySelector<HTMLElement>('.grid-placeholder')
+    const grab = (name: string, x: number, y: number) => {
+      fireEvent.pointerDown(handle(name), { pointerId: 1, isPrimary: true, button: 0, clientX: 500, clientY: 100 })
+      fireEvent.pointerMove(handle(name), { pointerId: 1, clientX: 500 + x, clientY: 100 + y })
+    }
+    expect(handle('Move Now')).toHaveAttribute('title', 'Drag to move')
+    expect(handle('Resize Now')).toHaveAttribute('title', 'Drag to resize')
+    expect(document.querySelector('.grid')).toHaveAttribute('data-guides')
+    // Only the main button starts a drag.
+    fireEvent.pointerDown(handle('Move Now'), { pointerId: 1, isPrimary: true, button: 2 })
+    expect(placeholder()).toBeNull()
+    // Now, to the first column: Activity is pushed down while the pointer moves.
+    grab('Move Now', -6 * col, 0)
+    expect(document.querySelector('.grid')).toHaveAttribute('data-dragging', 'move')
+    expect(placeholder()!.style.gridColumn).toBe('1 / span 6')
+    expect(row('activity')).toBe('14 / span 17')
+    const now = document.querySelector<HTMLElement>('[data-card="now"]')!
+    expect(now).toHaveAttribute('data-held')
+    expect(now.style.transform).toBe(`translate(${-6 * col}px)`)
+    expect(now.style.gridColumn).toBe('7 / span 6')
+    // Another pointer is not this drag; nothing is stored until the drop.
+    fireEvent.pointerMove(handle('Move Now'), { pointerId: 2, clientX: 0, clientY: 900 })
+    expect(placeholder()!.style.gridColumn).toBe('1 / span 6')
+    expect(window.localStorage.getItem(layoutKey('desktop'))).toBeNull()
+    fireEvent.keyDown(window, { key: 'Enter' })
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(placeholder()).toBeNull()
+    expect(row('activity')).toBe('1 / span 17')
+    expect(status()).toHaveTextContent('Now: move cancelled, back at column 7, row 1')
+    expect(window.localStorage.getItem(layoutKey('desktop'))).toBeNull()
+    // A drop where it began changes nothing; one a cell away is stored and said.
+    grab('Move Now', 10, 10)
+    fireEvent.pointerUp(handle('Move Now'), { pointerId: 1 })
+    expect(window.localStorage.getItem(layoutKey('desktop'))).toBeNull()
+    grab('Move Now', -6 * col + 30, 15)
+    fireEvent.pointerUp(handle('Move Now'), { pointerId: 1 })
+    expect(stored('now')).toEqual({ id: 'now', x: 0, y: 0, w: 6, h: 13 })
+    expect(status()).toHaveTextContent(/^Now: column 1, row 1, 6 wide, 13 tall; \d cards? moved down/)
+    // The resize handle: the card follows within its limits, and lands on whole cells.
+    grab('Resize Networks', 70, 52)
+    const networks = document.querySelector<HTMLElement>('[data-card="networks"]')!
+    expect(networks.style.width).toBe('358px')
+    expect(networks.style.height).toBe('356px')
+    fireEvent.pointerUp(handle('Resize Networks'), { pointerId: 1 })
+    expect(stored('networks')).toMatchObject({ w: 4, h: 9 })
+    // A lost pointer puts it back, as Escape does.
+    grab('Resize Networks', 3 * col, 0)
+    fireEvent.pointerCancel(handle('Resize Networks'), { pointerId: 1 })
+    expect(placeholder()).toBeNull()
+    expect(stored('networks')).toMatchObject({ w: 4, h: 9 })
+    expect(status()).toHaveTextContent(/^Networks: move cancelled, back at column 1, row \d+/)
+    // So does a window crossing into the narrow grid; editing goes on.
+    grab('Move Now', 3 * col, 0)
+    mockViewport(1100)
+    act(() => changeListeners.forEach((fn) => fn()))
+    expect(placeholder()).toBeNull()
+    expect(status()).toHaveTextContent('Now: move cancelled, back at column 1, row 1')
+    expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument()
+  })
+
   it('keeps the step up and down on the narrow grid, which is the wide layout scaled (#426)', () => {
     mockViewport(1100)
     render(<App />)
