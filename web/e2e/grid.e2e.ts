@@ -2,7 +2,9 @@
 // stored layout, in 12 columns (8 on a narrow desktop), and stay there while
 // calls come and go. The width rule holds in the default layout, a folded
 // card frees only its own columns, a card taller than its cell scrolls
-// inside it, and a step up or down is kept across a reload.
+// inside it, and a step up or down is kept across a reload. On the default
+// layout no card scrolls inside and Networks shows the longest reflector
+// name whole, at every desktop width.
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { resetLayout } from './auth.ts'
@@ -40,6 +42,92 @@ const boxes = (page: Page): Promise<Box[]> =>
   )
 
 const box = (all: readonly Box[], id: string) => all.find((b) => b.id === id)!
+
+/** A YSF reflector name of the full 16 characters, longer than the
+ * simulator's. */
+const LONG_REFLECTOR = 'AMERICA-LINK-NET'
+
+/** Runs in the page before the app: the stream's snapshot says the hotspot
+ * is linked to `reflector`, and later link reports are dropped, so the name
+ * stays (as statusbar.e2e.ts pins the bar's contents). */
+function pinReflector(reflector: string) {
+  const Orig = window.EventSource
+  const rewrite = (data: string): string => {
+    const snap = JSON.parse(data) as { status: Record<string, unknown> }
+    snap.status.ysf_link = reflector
+    snap.status.ysf_gateway = { action: 'linking', reason: 'established', reflector, protocol: 'YSF', since: new Date().toISOString() }
+    return JSON.stringify(snap)
+  }
+  function Pinned(url: string | URL, init?: EventSourceInit): EventSource {
+    const source = new Orig(url, init)
+    const add = source.addEventListener.bind(source) as (
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      opts?: boolean | AddEventListenerOptions,
+    ) => void
+    const pinned = (
+      type: string,
+      listener: EventListenerOrEventListenerObject | null,
+      opts?: boolean | AddEventListenerOptions,
+    ) => {
+      if (!listener || type === 'link') return
+      if (type !== 'snapshot') return add(type, listener, opts)
+      const deliver = (ev: Event) => (typeof listener === 'function' ? listener.call(source, ev) : listener.handleEvent(ev))
+      add(
+        type,
+        (ev) => {
+          const m = ev as MessageEvent<string>
+          deliver(new MessageEvent('snapshot', { data: rewrite(m.data), lastEventId: m.lastEventId }))
+        },
+        opts,
+      )
+    }
+    source.addEventListener = pinned as EventSource['addEventListener']
+    return source
+  }
+  window.EventSource = Object.assign(Pinned, { CONNECTING: 0, OPEN: 1, CLOSED: 2 } as const) as unknown as typeof EventSource
+}
+
+/** The status pills of the Networks card that don't show their whole text:
+ * cut with an ellipsis, or reaching past the card's body. */
+const cutNetworkPills = (page: Page): Promise<string[]> =>
+  page.$$eval('[data-card="networks"] .status-row dd :is(.badge, .badge-text)', (els) =>
+    els
+      .filter((el) => {
+        const body = el.closest('.tile-body-inner')!.getBoundingClientRect()
+        const r = el.getBoundingClientRect()
+        return el.scrollWidth > el.clientWidth + 1 || r.right > body.right + 1 || r.left < body.left - 1
+      })
+      .map((el) => el.textContent ?? ''),
+  )
+
+for (const width of [1024, 1280, 1440]) {
+  test(`at ${width} px the default layout shows a 16-character reflector name whole, and no card scrolls inside`, {
+    annotation: issue(426),
+  }, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.addInitScript(pinReflector, LONG_REFLECTOR)
+    await openDashboard(page)
+    const ysf = page.locator('[data-card="networks"] .status-row', { hasText: 'YSF' }).locator('dd .badge')
+    await expect(ysf).toContainText(LONG_REFLECTOR)
+    // Every card has drawn its data and the cells are marked (a frame later).
+    await expect(page.locator('[data-card="services"] .status-row').first()).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    await page.waitForTimeout(500)
+    expect(await cutNetworkPills(page)).toEqual([])
+    // The name and the card's own link at its foot are in the card, not
+    // under its edge.
+    const inBody = (el: Element) => {
+      const body = el.closest('.tile-body-inner')!.getBoundingClientRect()
+      const r = el.getBoundingClientRect()
+      return r.top >= body.top - 1 && r.bottom <= body.bottom + 1
+    }
+    expect(await ysf.evaluate(inBody)).toBe(true)
+    expect(await page.locator('[data-card="networks"]').getByRole('link', { name: 'Open Networks' }).evaluate(inBody)).toBe(true)
+    // A fresh install: every card's default cell holds its content.
+    expect(await page.$$eval('.grid .tile-body-inner[data-overflow]', (els) => els.map((el) => el.closest<HTMLElement>('[data-card]')?.dataset.card))).toEqual([])
+  })
+}
 
 /** The maintainer's width rule on the default layout: the pair under
  * Activity fills its width exactly, and everything in a half is as wide as
@@ -187,11 +275,15 @@ for (const colorScheme of ['light', 'dark'] as const) {
       expect(await grid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(8)
       expectDefaultArrangement(await boxes(page))
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-      // A quarter-width card stacks its rows: no status pill is cut short.
-      const cut = await page.$$eval('[data-card="networks"] .status-row dd .pill', (els) =>
-        els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent),
-      )
-      expect(cut).toEqual([])
+      // A quarter-width card stacks its rows, the status under its label,
+      // and no status pill is cut short.
+      await expect(page.locator('[data-card="networks"] .status-row dd .badge').first()).toBeVisible()
+      expect(
+        await page.$$eval('[data-card="networks"] .status-row', (rows) =>
+          rows.filter((row) => row.querySelector('dd')!.getBoundingClientRect().top < row.querySelector('dt')!.getBoundingClientRect().bottom).length,
+        ),
+      ).toBe(0)
+      expect(await cutNetworkPills(page)).toEqual([])
       const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
       expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([])
       // Editing here too.

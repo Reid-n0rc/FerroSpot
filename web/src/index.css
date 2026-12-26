@@ -236,6 +236,8 @@
 /* A card fills its cell; what doesn't fit scrolls inside it (below). */
 .grid > .card-slot {
   min-height: 0;
+  /* Its own width decides how a card lays out its rows (below). */
+  container: card-slot / inline-size;
 }
 
 .grid .card-slot > .card {
@@ -244,10 +246,21 @@
   overflow: hidden;
 }
 
-/* A quarter of the narrow grid (about 11rem at 1024 px) has no room for a
- * label beside its status: the status goes under it. */
-.grid > .card-slot[data-tight] .status-row {
-  grid-template-columns: minmax(0, 1fr);
+/* A card under 20rem wide (a quarter of the grid up to about 1500 px) has no
+ * room for a label beside its status: the status goes under it, by the
+ * card's own width, so it holds at any size a card is given. */
+@container card-slot (max-width: 20rem) {
+  /* Over the cards' own columns (`.networks .status-row`, Services). */
+  .grid > .card-slot .status-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The row's pill is the only place the Networks card names the reflector:
+ * in a cell it wraps rather than ending in an ellipsis. */
+.grid .networks .status-row :is(.badge, .badge-text) {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .card-slot {

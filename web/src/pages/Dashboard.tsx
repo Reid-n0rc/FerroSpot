@@ -390,8 +390,6 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
               key={id}
               className={`card-slot slot-${id}`}
               data-card={id}
-              // The narrow grid's narrowest card: its rows stack (index.css).
-              data-tight={(breakpoint === 'desktopNarrow' && item.w <= 2) || undefined}
               style={cellStyle(item)}
             >
               {editing && (

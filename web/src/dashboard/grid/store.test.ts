@@ -41,8 +41,15 @@ describe('grid layout store (#426)', () => {
       expect(i.x + i.w).toBeLessThanOrEqual(COLUMNS.desktopNarrow)
       expect(i.w).toBeGreaterThanOrEqual(specIn(GRID_SPECS[i.id]!, 8).minW)
     }
-    expect(at(narrow.items, 'networks')).toEqual(card('networks', 0, 17, 2, 7))
-    expect(at(narrow.items, 'modes')).toEqual(card('modes', 2, 17, 2, 7))
+    // Narrower cards wrap their content: Activity and the pair under it
+    // are taller there, and the pair still ends on one line.
+    expect(at(narrow.items, 'activity')).toEqual(card('activity', 0, 0, 4, 19))
+    expect(at(narrow.items, 'networks')).toEqual(card('networks', 0, 19, 2, 9))
+    expect(at(narrow.items, 'modes')).toEqual(card('modes', 2, 19, 2, 9))
+    expect(at(narrow.items, 'services')).toEqual(card('services', 0, 28, 4, 13))
+    expect(at(narrow.items, 'satellites')!.h).toBe(24)
+    // Now doesn't wrap: it keeps its rows.
+    expect(at(narrow.items, 'now')).toEqual(card('now', 4, 0, 4, 13))
   })
 
   it('places cards that have no default slot in the first free spot', () => {
@@ -154,7 +161,7 @@ describe('grid layout store (#426)', () => {
     expect(hideCard(hidden, 'activity').hidden).toEqual(['activity'])
     const shown = showCard(hidden, 'activity', GRID_SPECS, 12)
     expect(shown.hidden).toEqual([])
-    expect(at(shown.items, 'activity')).toEqual(card('activity', 0, 37, 6, 17))
+    expect(at(shown.items, 'activity')).toEqual(card('activity', 0, 40, 6, 17))
   })
 
   it('draws folded cards at their header and leaves out cards whose mode is off', () => {
@@ -166,7 +173,7 @@ describe('grid layout store (#426)', () => {
     expect(viewItems(wide.items, {})).toEqual(wide.items)
     const off = viewItems(wide.items, { absent: ['satellites'] })
     expect(at(off, 'satellites')).toBeUndefined()
-    expect(at(off, 'services')?.y).toBe(24)
+    expect(at(off, 'services')?.y).toBe(25)
     expect(viewItems(wide.items, { folded: ['now'] }).find((i) => i.id === 'now')?.h).toBe(2)
     // A header taller than the card never makes a folded card grow.
     expect(at(viewItems(wide.items, { folded: ['now'], foldedRows: 20 }), 'now')?.h).toBe(13)

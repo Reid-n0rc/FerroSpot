@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { COLUMNS, gridBreakpoint, scaleLayout, specIn } from './breakpoints.ts'
+import { COLUMNS, gridBreakpoint, rowsIn, scaleLayout, specIn } from './breakpoints.ts'
 import type { Item } from './geometry.ts'
 
 const card = (id: string, x: number, y: number, w: number, h: number): Item => ({ id, x, y, w, h })
@@ -27,6 +27,25 @@ describe('grid breakpoints (#426)', () => {
       card('d', 4, 0, 4, 6),
       card('b', 0, 4, 2, 2),
       card('c', 2, 4, 2, 2),
+    ])
+  })
+
+  it('gives a card the rows its content takes on the narrow grid, and pushes the cards under it down', () => {
+    const spec = { w: 3, h: 7, hNarrow: 9, minW: 3, minH: 4 }
+    expect(rowsIn(spec, 7, 8)).toBe(9)
+    // A card the user made taller or shorter grows by the same share, rounded up.
+    expect(rowsIn(spec, 14, 8)).toBe(18)
+    expect(rowsIn(spec, 4, 8)).toBe(6)
+    // The wide grid, and a card that doesn't wrap, keep their rows.
+    expect(rowsIn(spec, 7, 12)).toBe(7)
+    expect(rowsIn({ w: 6, h: 13, minW: 3, minH: 4 }, 13, 8)).toBe(13)
+    expect(rowsIn({ ...spec, hNarrow: 5 }, 7, 8)).toBe(7)
+    const wide = [card('a', 0, 0, 6, 4), card('b', 0, 4, 6, 2), card('d', 6, 0, 6, 6)]
+    const rows = (i: Item) => (i.id === 'a' ? 6 : i.h)
+    expect(scaleLayout(wide, 12, 8, () => ({ minW: 1, minH: 1 }), rows)).toEqual([
+      card('a', 0, 0, 4, 6),
+      card('d', 4, 0, 4, 6),
+      card('b', 0, 6, 4, 2),
     ])
   })
 

@@ -2,10 +2,10 @@
 // grid items for the breakpoint the window is in, and the layout as it goes
 // back into storage. Nothing stored is the station default; an older
 // `{ order, hidden }` is laid out in that order (`parseGrid`'s migration).
-import { type Breakpoint, COLUMNS, scaleLayout, specIn } from './breakpoints.ts'
+import { type Breakpoint, COLUMNS } from './breakpoints.ts'
 import { compactUp, type Item, readingOrder, restore, step } from './geometry.ts'
 import type { Limits } from './geometry.ts'
-import { defaultGrid, type GridLayout, parseGrid, type Specs } from './store.ts'
+import { defaultGrid, type GridLayout, parseGrid, scaleTo, type Specs } from './store.ts'
 
 /** A folded card is never under two rows: one header line with the card's
  * padding (`fitRows` gives the rows a measured header needs). */
@@ -25,7 +25,8 @@ export function storedGrid(raw: string | null, specs: Specs): GridLayout {
 }
 
 /** The cards to draw at `bp`, in reading order: the wide layout, scaled to
- * the narrow grid's columns there, without the cards whose mode is off and
+ * the narrow grid's columns there (and to the rows a narrower card's content
+ * takes, `rowsIn`), without the cards whose mode is off and
  * with folded cards at their header's height (never taller than the card).
  * The cards under a folded one move up, in their own columns; unfolding is
  * drawing the stored layout again, so the old height comes back. */
@@ -35,11 +36,8 @@ export function drawnItems(
   specs: Specs,
   { absent = [], folded = {} }: DrawOptions,
 ): Item[] {
-  const cols = COLUMNS[bp]
-  const items =
-    bp === 'desktop' ? wide.items : scaleLayout(wide.items, COLUMNS.desktop, cols, (id) => specIn(specs[id]!, cols))
   return compactUp(
-    items
+    scaleTo(wide.items, specs, bp)
       .filter((i) => !absent.includes(i.id))
       .map((i) => (folded[i.id] === undefined ? i : { ...i, h: Math.min(i.h, folded[i.id]!) })),
   )

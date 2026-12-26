@@ -68,7 +68,7 @@ test('an optional card the hotspot does not offer keeps its slot, and Add card w
   expect(put.status()).toBe(204)
   await openDashboard(page)
   // Laid out in that order, the cards after the missing one closing up.
-  await expect.poll(() => titles(page)).toEqual(['Now', 'Radio', 'Activity', 'System health', 'Modes', 'Networks', 'Services'])
+  await expect.poll(() => titles(page)).toEqual(['Now', 'Radio', 'Activity', 'Services', 'Modes', 'Networks', 'System health'])
   await expect(page.getByRole('region', { name: 'Satellites' })).toHaveCount(0)
 
   const editButton = page.getByRole('button', { name: 'Edit layout' })

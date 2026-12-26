@@ -838,28 +838,41 @@ card's content grows.
 - **Columns and rows.** 12 fluid columns from 1200 px wide, 8 on a narrow
   desktop (1024 to 1199 px, and the tall, wide tablet viewport). Rows are
   `--grid-row` (1.5rem) with the card gap between them. The arrangement is the
-  same at every width; only the card widths scale. The narrow grid is the
-  wide layout scaled to 8 columns (a 6-wide card takes 4, a 3-wide one 2,
-  whose status rows stack the label over the status).
+  same at every width. The narrow grid is the wide layout scaled to 8
+  columns (a 6-wide card takes 4, a 3-wide one 2), and a card whose content
+  wraps onto more rows there is taller by that much (*Tall, narrow* below),
+  so the cards under it start lower.
+- **A card lays out by its own width,** not the window's (a container
+  query on its cell): under 20rem (a quarter of the grid up to about
+  1500 px wide) a status row puts the status under its label. In the
+  Networks card the status pill, the only place the card names the
+  reflector, wraps instead of ending in an ellipsis, so the whole name
+  shows at every width.
 - **Width rule** (the maintainer's): cards stacked in the same columns have
   the same width, and two cards side by side under a wide card fill its
   width exactly. The station default keeps it:
 
-  | Card | Column | Row | Wide | Tall |
-  |---|---|---|---|---|
-  | Activity | 1 | 1 | 6 | 17 |
-  | Now | 7 | 1 | 6 | 13 |
-  | Radio | 7 | 14 | 6 | 18 |
-  | Networks | 1 | 18 | 3 | 7 |
-  | Modes | 4 | 18 | 3 | 7 |
-  | Services | 1 | 25 | 6 | 11 |
-  | System health | 7 | 32 | 6 | 9 |
-  | Satellites (optional) | 1 | 36 | 6 | 19 |
+  | Card | Column | Row | Wide | Tall | Tall, narrow |
+  |---|---|---|---|---|---|
+  | Activity | 1 | 1 | 6 | 17 | 19 |
+  | Now | 7 | 1 | 6 | 13 | 13 |
+  | Radio | 7 | 14 | 6 | 18 | 19 |
+  | Networks | 1 | 18 | 3 | 8 | 9 |
+  | Modes | 4 | 18 | 3 | 8 | 9 |
+  | Services | 1 | 26 | 6 | 13 | 13 |
+  | System health | 7 | 32 | 6 | 9 | 9 |
+  | Satellites (optional) | 1 | 39 | 6 | 19 | 24 |
 
   The heights are what each card's content takes on the demo hotspot at its
-  default width (Now with a call on air). System health is last in its half, so when it opens for a
-  problem nothing under it has to move; it keeps its warning border and no
-  longer jumps to the first place (a card that moved when data arrived).
+  default width (Now with a call on air; Services with room for six
+  services, as the M17 demo hotspot runs): *Tall* from 1200 px, *Tall,
+  narrow* on the 8-column grid at 1024 px, its narrowest, so on a fresh
+  install no card scrolls inside at any desktop width. Modes has Networks'
+  height, so the pair ends on one line. A card the user later sizes grows by
+  the same share on the narrow grid. System health is last in its half, so
+  when it opens for a problem nothing under it has to move; it keeps its
+  warning border and stays in its cell (it used to go to the first place,
+  a card that moved when data arrived).
 - **Reading order.** The cards are in the DOM top to bottom, then from the
   inline start, so Tab and screen readers follow the grid (WCAG 1.3.2,
   2.4.3). Columns count from the inline start, so RTL mirrors it.
@@ -888,7 +901,10 @@ card's content grows.
   free spot at its default size. Dragging, resizing, *Fit to content* and
   *Position and size* come with the next parts of #426.
 
-Default order:
+The cards, in the registry's order (`CARD_IDS` in `dashboard/layout.ts`),
+which the phone and tablet pager uses. It is not the desktop grid's order:
+the grid's default places are the table above.
+
 1. **Now:** the live caller, large (callsign, then the name and location
    from the DMR ID database when it knows them, mode, target, and live only
    what was measured, as in the detail sheet: RSSI and BER for an RF call,
@@ -1109,7 +1125,8 @@ Default order:
    viewer, who has no Settings, sees no link.
 6. **Services:** a compact list with status pills; drill down to System.
 7. **System health:** folded to its header (an *OK* pill) when healthy,
-   opened and moved first when degraded; it folds again by itself once
+   opened when degraded, where it is (no card moves for it,
+   [the desktop grid](#the-desktop-grid)); it folds again by itself once
    healthy (*Open on problems*, below). Signed in, a *DMR ID* row appears
    only while RadioID's database disagrees with the station's IDs (#441):
    *Not in RadioID* or *Other callsign*, a warning, with the plain sentence

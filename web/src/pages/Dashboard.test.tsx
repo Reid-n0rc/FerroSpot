@@ -831,7 +831,7 @@ describe('desktop layout manager', () => {
     }
     expect(cell('activity')).toEqual(['1 / span 6', '1 / span 17'])
     expect(cell('radio')).toEqual(['7 / span 6', '14 / span 18'])
-    expect(cell('modes')).toEqual(['4 / span 3', '18 / span 7'])
+    expect(cell('modes')).toEqual(['4 / span 3', '18 / span 8'])
     // No drag handle until the grid's own (a later part of #426).
     edit()
     expect(screen.queryByRole('button', { name: /^Drag/ })).toBeNull()
@@ -844,7 +844,7 @@ describe('desktop layout manager', () => {
     expect(stored.order.slice(0, 2)).toEqual(['activity', 'radio'])
   })
 
-  it('draws the narrow grid below 1200 px: 8 columns, the wide layout scaled, its narrowest cards marked', () => {
+  it('draws the narrow grid below 1200 px: 8 columns, the wide layout scaled', () => {
     mockViewport(1100)
     render(<App />)
     feed()
@@ -854,8 +854,6 @@ describe('desktop layout manager', () => {
     const slot = (id: string) => document.querySelector<HTMLElement>(`[data-card="${id}"]`)!
     expect(slot('activity').style.gridColumn).toBe('1 / span 4')
     expect(slot('modes').style.gridColumn).toBe('3 / span 2')
-    expect(slot('modes')).toHaveAttribute('data-tight')
-    expect(slot('activity')).not.toHaveAttribute('data-tight')
   })
 
   it('draws a folded card at its header, and moves up only the cards under it (decision 48)', async () => {
@@ -864,7 +862,7 @@ describe('desktop layout manager', () => {
     const row = (id: string) => document.querySelector<HTMLElement>(`[data-card="${id}"]`)!.style.gridRow
     // System health is folded while healthy.
     expect(row('health')).toBe('32 / span 2')
-    expect(row('networks')).toBe('18 / span 7')
+    expect(row('networks')).toBe('18 / span 8')
     // The grid reads the fold from what is drawn (a MutationObserver).
     const fold = async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Activity details' }))
@@ -872,11 +870,11 @@ describe('desktop layout manager', () => {
     }
     await fold()
     expect(row('activity')).toBe('1 / span 2')
-    expect(row('networks')).toBe('3 / span 7')
+    expect(row('networks')).toBe('3 / span 8')
     expect(row('radio')).toBe('14 / span 18')
     await fold()
     expect(row('activity')).toBe('1 / span 17')
-    expect(row('networks')).toBe('18 / span 7')
+    expect(row('networks')).toBe('18 / span 8')
   })
 
   it('gives a folded card the rows its header takes, and follows the header when it wraps', () => {
@@ -970,7 +968,7 @@ describe('optional cards and Add card (#296 part B)', () => {
     render(<App />)
     feed()
     // Not offered: not drawn, and its chunk is not loaded.
-    expect(titles()).toEqual(['now', 'radio', 'activity', 'health', 'modes', 'networks', 'services'])
+    expect(titles()).toEqual(['now', 'radio', 'activity', 'services', 'modes', 'networks', 'health'])
     expect(screen.queryByRole('region', { name: 'Satellites' })).toBeNull()
     edit()
     expect(screen.getByTestId('cards-unavailable')).toHaveTextContent(

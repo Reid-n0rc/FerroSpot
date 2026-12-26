@@ -39,8 +39,12 @@ describe('what the desktop grid draws (#426)', () => {
   it('draws the wide layout as it is, and the narrow one scaled to 8 columns', () => {
     expect(drawnItems(wide, 'desktop', GRID_SPECS, {})).toEqual(wide.items)
     const narrow = drawnItems(wide, 'desktopNarrow', GRID_SPECS, {})
-    expect(at(narrow, 'activity')).toEqual({ id: 'activity', x: 0, y: 0, w: 4, h: 17 })
-    expect(at(narrow, 'modes')).toEqual({ id: 'modes', x: 2, y: 17, w: 2, h: 7 })
+    expect(at(narrow, 'activity')).toEqual({ id: 'activity', x: 0, y: 0, w: 4, h: 19 })
+    expect(at(narrow, 'modes')).toEqual({ id: 'modes', x: 2, y: 19, w: 2, h: 9 })
+    // A folded card is its header there too.
+    const folded = drawnItems(wide, 'desktopNarrow', GRID_SPECS, { folded: { activity: 2 } })
+    expect(at(folded, 'activity')!.h).toBe(2)
+    expect(at(folded, 'networks')).toEqual({ id: 'networks', x: 0, y: 2, w: 2, h: 9 })
     expect(widthRuleViolations(narrow)).toEqual([])
     expect(Math.max(...narrow.map((i) => i.x + i.w))).toBe(COLUMNS.desktopNarrow)
   })
@@ -54,11 +58,11 @@ describe('what the desktop grid draws (#426)', () => {
     expect(at(drawn, 'activity')?.h).toBe(2)
     // A header that wraps takes the rows it needs; the pair's other card stays.
     expect(at(drawn, 'networks')).toEqual({ id: 'networks', x: 0, y: 2, w: 3, h: 3 })
-    expect(at(drawn, 'modes')).toEqual({ id: 'modes', x: 3, y: 2, w: 3, h: 7 })
-    expect(at(drawn, 'services')?.y).toBe(9)
+    expect(at(drawn, 'modes')).toEqual({ id: 'modes', x: 3, y: 2, w: 3, h: 8 })
+    expect(at(drawn, 'services')?.y).toBe(10)
     expect(at(drawn, 'radio')?.y).toBe(13)
     // A header taller than the card never makes a folded card grow.
-    expect(at(drawnItems(wide, 'desktop', GRID_SPECS, { folded: { modes: 20 } }), 'modes')?.h).toBe(7)
+    expect(at(drawnItems(wide, 'desktop', GRID_SPECS, { folded: { modes: 20 } }), 'modes')?.h).toBe(8)
   })
 
   it('places a card by its cell, columns and rows from 1', () => {
@@ -89,7 +93,7 @@ describe('a step up or down (#426)', () => {
     const sat = at(wide.items, 'satellites')
     const up = moveCard(wide, 'services', -1, ['satellites'], GRID_SPECS)!
     expect(at(up.items, 'services')?.y).toBe(17)
-    expect(at(up.items, 'networks')?.y).toBe(28)
+    expect(at(up.items, 'networks')?.y).toBe(30)
     expect(at(up.items, 'satellites')).toEqual(sat)
   })
 })
