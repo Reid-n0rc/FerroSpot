@@ -497,21 +497,27 @@ too. A poller reads the links every 5 s into `dstar_links` (see
 spec, Part II §3) from a UDP socket of its own, never m17-gateway's: `CONN`
 with the M17 callsign (`[m17] callsign`, else the station's) in base 40 and
 the module, then, after an `ACKN`, `DISC`, so the reflector keeps no client.
+After a timeout or an answer that isn't M17 a best-effort `DISC` goes too,
+in case an `ACKN` comes late (none follows a `NACK`, which took no client).
 Nothing is transmitted, the running link and m17-gateway are left alone.
 The input is checked first, with the Host files rules (`own_hosts::
 check_address`, port 1 to 65535, module `A` to `Z`): a mistake is `422`
 `{"error", "field"}` and sends nothing. The name is then resolved once, and
-each address held to #741's policy (`ferrospot_config::outbound`,
-`AddressPolicy::admits`): public only, plus private and carrier NAT
-addresses with `[links] allow_local = true`. Loopback, link-local, metadata
+each address held to #741's policy (`ferrospot_config::outbound`) through
+the probe's own `Reach`, which has no "any": `PublicOnly`, or `OwnNetwork`
+(private and carrier NAT addresses too) with `[links] allow_local = true`.
+Only test builds have a third, `PublicOrLoopback`, for the fake reflectors
+the tests run. Loopback, link-local, metadata
 and reserved addresses, and any address of this machine's own (one it can
 bind to), are refused whatever the setting. The datagrams go only to an
 address that passed, IPv4 first, and the whole test takes at most 5 s.
 **The running link is never disturbed:** the reflector m17-gateway is
 linked to (its latest `link` message's, unless it unlinked; before one, the
 configured `[m17] reflector`) is looked up in the same lists, and when its
-address as written, or one it resolves to, and its port are the address
-about to be tested, nothing is sent and the result is `linked`. The
+port matches and its address as written, or any address it resolves to, is
+among the addresses the typed name resolved to and the policy admits (all
+of them, so a name with several addresses can't reach it through another),
+nothing is sent and the result is `linked`. The
 answer is `200` `{"result"}`, one of `ok` (with the round trip in `ms`),
 `refused` (`NACK`, which carries no reason), `timeout` (no answer, or no
 route), `closed` (ICMP port unreachable, seen as `ECONNREFUSED` on the
