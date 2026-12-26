@@ -184,6 +184,26 @@
   width: 100%;
 }
 
+/* Every card hidden (#426): a line above Edit layout. */
+.dash-toolbar .dash-empty {
+  inline-size: 100%;
+  margin: 0;
+}
+
+/* Quiet lines while editing the desktop grid (#426): the narrow grid's
+ * note first, then the cards whose mode is off, under Add card. */
+.dash-toolbar .dash-note {
+  order: 5;
+  inline-size: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.dash-toolbar .dash-narrow {
+  order: 2;
+}
+
 /* Add card: optional cards this hotspot can't show yet (#296). */
 .dash-toolbar .cards-unavailable {
   order: 4;
@@ -378,6 +398,11 @@
     var(--grid-guide) 0 calc((100% - (var(--grid-columns) - 1) * var(--card-gap)) / var(--grid-columns)),
     transparent 0 calc((100% - (var(--grid-columns) - 1) * var(--card-gap)) / var(--grid-columns) + var(--card-gap))
   );
+}
+
+/* No card to draw (#426): the guides still show where cards can go. */
+.grid[data-guides]:empty {
+  min-block-size: calc(8 * var(--grid-row));
 }
 
 /* Only empty cells show them: a card's slot (with the gap under its edit

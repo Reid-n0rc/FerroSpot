@@ -28,7 +28,7 @@ import { withBase } from '../base.ts'
 import { CSRF_HEADER, csrfToken, sessionEnded, useAuth } from '../auth/session.ts'
 import { createStore, useStore } from '../store.ts'
 import { CARDS_KEY, cardPref } from './collapse.ts'
-import { CARD_IDS, layoutKey } from './layout.ts'
+import { CARD_IDS, layoutKey, NARROW_KEY } from './layout.ts'
 
 export const ME_LAYOUT_URL = '/api/v1/me/layout'
 export const DEFAULT_LAYOUT_URL = '/api/v1/layout/default'
@@ -170,7 +170,16 @@ const same = (a: LayoutDoc, b: LayoutDoc) => JSON.stringify(a) === JSON.stringif
  * drops them when it reads), and tell the folds. */
 export function writeLocal(storage: Storage_, doc: LayoutDoc): void {
   const json = (v: unknown) => (v === null ? null : JSON.stringify(v))
-  write(storage, layoutKey('desktop'), json(doc.desktop))
+  // The narrow grid's own layout stays in this browser (#426): another
+  // desktop layout (another account's, or the default after a sign-out)
+  // takes it along, so the narrow grid is that layout scaled again. The
+  // same layout keeps both, and this browser's key too: it is compared as
+  // the hotspot keeps it (order and hidden), and the cells it also holds
+  // (version 2, grid/view.ts) stay in this browser.
+  if (json(grid(readJson(storage, layoutKey('desktop')))) !== json(doc.desktop)) {
+    write(storage, NARROW_KEY, null)
+    write(storage, layoutKey('desktop'), json(doc.desktop))
+  }
   write(storage, layoutKey('tablet'), json(doc.tablet))
   write(storage, layoutKey('phone'), json(doc.phone))
   const f = doc.folded

@@ -34,13 +34,14 @@ export function rowsIn(spec: GridSpec, h: number, cols: number): number {
 }
 
 /** A spec in another column count: widths scale (minimum rounded up, maximum
- * down, never below the minimum), heights stay. */
+ * down, never below the minimum); the limits on height stay, and the default
+ * height is the one for those columns (`rowsIn`). */
 export function specIn(spec: GridSpec, cols: number, from = COLUMNS.desktop): GridSpec {
   const r = cols / from
   const minW = Math.min(cols, Math.ceil(spec.minW * r))
   const w = Math.min(cols, Math.max(minW, Math.round(spec.w * r)))
   const maxW = spec.maxW === undefined ? undefined : Math.max(minW, Math.floor(spec.maxW * r))
-  return { ...spec, w, minW, ...(maxW !== undefined && { maxW }) }
+  return { ...spec, w, h: rowsIn(spec, spec.h, cols), minW, ...(maxW !== undefined && { maxW }) }
 }
 
 /** A layout in another column count. Both edges of every card scale (so

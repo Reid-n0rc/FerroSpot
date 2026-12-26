@@ -4,7 +4,7 @@
 // `resizeTo`), on the cards as they are drawn: a card whose mode is off
 // isn't in the way and keeps its own cells.
 import { t } from '../../i18n/index.ts'
-import { COLUMNS } from './breakpoints.ts'
+import { COLUMNS, specIn } from './breakpoints.ts'
 import { type Change, compactUp, type Item, type Limit, type Limits, moveTo, resizeTo, restore, step } from './geometry.ts'
 import type { Delta } from './pointer.ts'
 import type { GridLayout, Specs } from './store.ts'
@@ -31,23 +31,38 @@ export interface Edit {
  * size a drag snapped to. */
 export type EditOp = Delta | { rows: number } | { x: number; y: number } | { w: number; h: number }
 
-export function editCard(wide: GridLayout, id: string, op: EditOp, absent: readonly string[], specs: Specs): Edit {
-  const drawn = compactUp(wide.items.filter((i) => !absent.includes(i.id)))
+/** A card's limits on a grid of `cols` columns (the wide grid's `specs`
+ * scaled), with the tallest a card may be. */
+export function limitsOn(specs: Specs, id: string, cols: number): Limits {
+  const spec = specIn(specs[id]!, cols)
+  return { ...spec, maxH: spec.maxH ?? MAX_CARD_ROWS }
+}
+
+/** One edit of `layout`, a grid of `cols` columns (the wide one unless said). */
+export function editCard(
+  layout: GridLayout,
+  id: string,
+  op: EditOp,
+  absent: readonly string[],
+  specs: Specs,
+  cols: number = COLUMNS.desktop,
+): Edit {
+  const drawn = compactUp(layout.items.filter((i) => !absent.includes(i.id)))
   const before = drawn.find((i) => i.id === id)!
-  const limits: Limits = { ...specs[id]!, maxH: specs[id]!.maxH ?? MAX_CARD_ROWS }
+  const limits = limitsOn(specs, id, cols)
   const change: Change =
     'rows' in op
-      ? resizeTo(drawn, id, before.w, op.rows, limits, COLUMNS.desktop)
+      ? resizeTo(drawn, id, before.w, op.rows, limits, cols)
       : 'w' in op
-        ? resizeTo(drawn, id, op.w, op.h, limits, COLUMNS.desktop)
+        ? resizeTo(drawn, id, op.w, op.h, limits, cols)
         : 'x' in op
-          ? moveTo(drawn, id, op.x, op.y, COLUMNS.desktop)
-          : step(drawn, id, op, limits, COLUMNS.desktop)
+          ? moveTo(drawn, id, op.x, op.y, cols)
+          : step(drawn, id, op, limits, cols)
   const item = change.items.find((i) => i.id === id)!
   const changed = (['x', 'y', 'w', 'h'] as const).some((k) => item[k] !== before[k])
-  if (!changed) return { layout: wide, item, changed, pushed: 0, limit: change.limit ?? 'edge' }
-  const off = wide.items.filter((i) => absent.includes(i.id))
-  return { layout: { ...wide, items: off.reduce(restore, change.items) }, item, changed, pushed: change.pushed }
+  if (!changed) return { layout, item, changed, pushed: 0, limit: change.limit ?? 'edge' }
+  const off = layout.items.filter((i) => absent.includes(i.id))
+  return { layout: { ...layout, items: off.reduce(restore, change.items) }, item, changed, pushed: change.pushed }
 }
 
 /** What the status line says after an edit: where the card is now and how

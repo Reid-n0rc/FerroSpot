@@ -431,16 +431,28 @@ for (const colorScheme of ['light', 'dark'] as const) {
       expect(await cutNetworkPills(page)).toEqual([])
       const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
       expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([])
-      // Editing here too: the step up and down, until this grid has a
-      // layout of its own (a later part of #426).
+      // Editing here edits this grid's own layout, with the note saying so.
+      const note = page.getByText("You're editing the layout for narrow windows. Wider windows keep their own.")
       await page.getByRole('button', { name: 'Edit layout' }).click()
-      await expect(page.getByRole('button', { name: 'Move Radio up' })).toBeEnabled()
-      await expect(page.getByRole('button', { name: 'Move Radio', exact: true })).toHaveCount(0)
+      await expect(note).toBeVisible()
       const editing = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
       expect(editing.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([])
-      // Wider, the same cards are on 12 columns.
+      await page.getByRole('button', { name: 'Move Networks', exact: true }).focus()
+      await page.keyboard.press('Shift+ArrowRight')
+      await page.keyboard.press('Shift+ArrowRight')
+      await expect(page.locator('.dash-toolbar [role="status"]')).toHaveText(/^Networks: column 1, row \d+, 4 wide/)
+      const span = (id: string) => page.locator(`[data-card="${id}"]`).evaluate((el) => (el as HTMLElement).style.gridColumn)
+      expect(await span('networks')).toBe('1 / span 4')
+      // Wider: the wide layout, untouched (Networks a quarter), and no note.
       await page.setViewportSize({ width: 1280, height: 800 })
       await expect(grid).toHaveAttribute('data-breakpoint', 'desktop')
+      await expect(note).toHaveCount(0)
+      expect(await span('networks')).toBe('1 / span 3')
+      // Back in a narrow window after a reload, its own layout is kept.
+      await page.setViewportSize({ width: 1024, height: 768 })
+      await page.reload()
+      await expect(grid).toHaveAttribute('data-breakpoint', 'desktopNarrow')
+      expect(await span('networks')).toBe('1 / span 4')
     })
   })
 }

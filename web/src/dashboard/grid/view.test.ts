@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { COLUMNS } from './breakpoints.ts'
-import { compactUp, type Item, widthRuleViolations } from './geometry.ts'
-import { DEFAULT_ITEMS, defaultGrid, GRID_SPECS, hideCard, parseGrid } from './store.ts'
+import { compactUp, type Item, readingOrder, widthRuleViolations } from './geometry.ts'
+import { DEFAULT_ITEMS, defaultGrid, GRID_SPECS, hideCard, parseGrid, serializeGrid } from './store.ts'
 import { editCard } from './edit.ts'
-import { cellStyle, drawnItems, FOLDED_LIMITS, serializeStored, storedGrid } from './view.ts'
+import { cellStyle, drawnItems, FOLDED_LIMITS, layoutAt, modeOff, readingIds, serializeStored, storedGrid } from './view.ts'
 
 const at = (items: readonly Item[], id: string) => items.find((i) => i.id === id)
 const ids = (items: readonly Item[]) => items.map((i) => i.id)
 const wide = defaultGrid(GRID_SPECS, 'desktop')
+const narrowWide = layoutAt(wide, null, 'desktopNarrow', GRID_SPECS)
 
 describe('what the desktop grid draws (#426)', () => {
   it('draws the station default when nothing is stored, or what is stored cannot be read', () => {
@@ -38,12 +39,12 @@ describe('what the desktop grid draws (#426)', () => {
   })
 
   it('draws the wide layout as it is, and the narrow one scaled to 8 columns', () => {
-    expect(drawnItems(wide, 'desktop', GRID_SPECS, {})).toEqual(wide.items)
-    const narrow = drawnItems(wide, 'desktopNarrow', GRID_SPECS, {})
+    expect(drawnItems(wide, {})).toEqual(wide.items)
+    const narrow = drawnItems(narrowWide, {})
     expect(at(narrow, 'activity')).toEqual({ id: 'activity', x: 0, y: 0, w: 4, h: 19 })
     expect(at(narrow, 'modes')).toEqual({ id: 'modes', x: 2, y: 19, w: 2, h: 9 })
     // A folded card is its header there too.
-    const folded = drawnItems(wide, 'desktopNarrow', GRID_SPECS, { folded: { activity: 2 } })
+    const folded = drawnItems(narrowWide, { folded: { activity: 2 } })
     expect(at(folded, 'activity')!.h).toBe(2)
     expect(at(folded, 'networks')).toEqual({ id: 'networks', x: 0, y: 2, w: 2, h: 9 })
     expect(widthRuleViolations(narrow)).toEqual([])
@@ -51,7 +52,7 @@ describe('what the desktop grid draws (#426)', () => {
   })
 
   it('leaves out a card whose mode is off and folds a card to its header, in its own columns', () => {
-    const drawn = drawnItems(wide, 'desktop', GRID_SPECS, {
+    const drawn = drawnItems(wide, {
       absent: ['satellites'],
       folded: { activity: FOLDED_LIMITS.minH, networks: 3 },
     })
@@ -63,7 +64,37 @@ describe('what the desktop grid draws (#426)', () => {
     expect(at(drawn, 'services')?.y).toBe(10)
     expect(at(drawn, 'radio')?.y).toBe(13)
     // A header taller than the card never makes a folded card grow.
-    expect(at(drawnItems(wide, 'desktop', GRID_SPECS, { folded: { modes: 20 } }), 'modes')?.h).toBe(8)
+    expect(at(drawnItems(wide, { folded: { modes: 20 } }), 'modes')?.h).toBe(8)
+  })
+
+  it('keeps the narrow grid\'s own layout apart from the wide one once it is edited there', () => {
+    // Edited on the narrow grid: stored in its 8 columns, the wide one untouched.
+    const edited = editCard(narrowWide, 'modes', { w: 4, h: 9 }, [], GRID_SPECS, COLUMNS.desktopNarrow).layout
+    const own = layoutAt(wide, serializeGrid(edited), 'desktopNarrow', GRID_SPECS)
+    expect(at(own.items, 'modes')).toMatchObject({ w: 4 })
+    expect(own).toEqual(parseGrid(serializeGrid(edited), GRID_SPECS, COLUMNS.desktopNarrow, narrowWide))
+    // An edit of the wide layout doesn't reach it.
+    const wider = editCard(wide, 'radio', { dy: -1 }, [], GRID_SPECS).layout
+    expect(layoutAt(wider, serializeGrid(edited), 'desktopNarrow', GRID_SPECS)).toEqual(own)
+    expect(layoutAt(wider, null, 'desktopNarrow', GRID_SPECS)).not.toEqual(narrowWide)
+    // The wide grid is always the wide layout; the scaled one hides what it hides.
+    expect(layoutAt(wide, serializeGrid(edited), 'desktop', GRID_SPECS)).toBe(wide)
+    expect(layoutAt(hideCard(wide, 'radio'), null, 'desktopNarrow', GRID_SPECS).hidden).toEqual(['radio'])
+    // Unreadable: the scaled one.
+    expect(layoutAt(wide, 'not json', 'desktopNarrow', GRID_SPECS)).toEqual(narrowWide)
+  })
+
+  it('names the cards that keep a slot while their mode is off, in reading order', () => {
+    expect(modeOff(wide, ['satellites', 'now'])).toEqual(['now', 'satellites'])
+    expect(modeOff(hideCard(wide, 'satellites'), ['satellites'])).toEqual([])
+  })
+
+  it('gives the pager the desktop grid\'s reading order, the hidden cards last', () => {
+    expect(readingIds(null, GRID_SPECS)).toEqual(['activity', 'now', 'radio', 'networks', 'modes', 'services', 'health', 'satellites'])
+    const moved = editCard(wide, 'now', { x: 0, y: 0 }, [], GRID_SPECS).layout
+    const order = readingIds(serializeStored(hideCard(moved, 'radio')), GRID_SPECS)
+    expect(order).toEqual([...readingOrder(hideCard(moved, 'radio').items).map((i) => i.id), 'radio'])
+    expect(order[0]).toBe('now')
   })
 
   it('places a card by its cell, columns and rows from 1', () => {

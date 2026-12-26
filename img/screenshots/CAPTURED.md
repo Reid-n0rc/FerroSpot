@@ -1,5 +1,28 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Taken for #426 part B4 (the remaining grid states) on 2026-12-26 from
+`vite build --mode demo` of the branch, the same way as part B3's below
+(Playwright 1.66, Chromium, the pinned image, reduced motion, signed in, UTC,
+clock 2026-12-19 12:00:20Z with a call on air, demo notice dismissed).
+New: `dashboard-narrow-edit-desktop` (1024×768, 2×, light: the narrow grid in
+edit mode with its note, *You're editing the layout for narrow windows.
+Wider windows keep their own.*), `dashboard-modeoff-edit-desktop` (1440×900,
+2×, dark: the demo's Satellites card offer turned off in the tab, edit mode
+with *Not shown while their mode is off: Satellites*),
+`dashboard-empty-desktop` (1440×900, 2×, dark: every card hidden) and
+`dashboard-empty-edit-desktop` (the same, light, in edit mode: the column
+guides on the empty grid and every *Show* chip). Refreshed, page 1 now in the
+desktop grid's reading order (Activity first): `dashboard-mobile` and
+`dashboard-mobile-dark` (390×844, 3×, light and dark) and
+`dashboard-pager-tablet-{dark,light}` (768×1024, 2×; without the demo notice
+now, like the other images). `dashboard-edit-unavailable-desktop-{dark,light}`
+were taken again with Satellites hidden as well as off, which is when the
+*Unavailable on this hotspot* line shows now; they came out the same. axe
+(WCAG 2.x A/AA plus `target-size`) found nothing in any of them. Not retaken:
+`dashboard-mobile-page2` to `-page5`, `dashboard-tablet-page2`,
+`forced-colors-dashboard-mobile` and `viewer-dashboard-mobile`, whose pages
+now come in that order too.
+
 Taken for #426 part B3 (dragging on the desktop grid) on 2026-12-26 from
 `vite build --mode demo` of the branch, the same way as part B2's below.
 Refreshed, each as its own entry describes, now with the faint column guides

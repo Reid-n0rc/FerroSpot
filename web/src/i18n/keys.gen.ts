@@ -115,6 +115,7 @@ export interface Messages {
   'dashboard.grid.column': Record<never, never>
   'dashboard.grid.dragHint': Record<never, never>
   'dashboard.grid.edge': { title: string | number }
+  'dashboard.grid.empty': Record<never, never>
   'dashboard.grid.fit': { title: string | number }
   'dashboard.grid.fitted': { title: string | number; h: string | number }
   'dashboard.grid.height': Record<never, never>
@@ -122,8 +123,10 @@ export interface Messages {
   'dashboard.grid.less': { field: string | number }
   'dashboard.grid.maxSize': { title: string | number }
   'dashboard.grid.minSize': { title: string | number }
+  'dashboard.grid.modeOff': { cards: string | number }
   'dashboard.grid.more': { field: string | number }
   'dashboard.grid.move': { title: string | number }
+  'dashboard.grid.narrowNote': Record<never, never>
   'dashboard.grid.place': { title: string | number }
   'dashboard.grid.position': { title: string | number; x: string | number; y: string | number; w: string | number; h: string | number }
   'dashboard.grid.pushed': { position: string | number; count: number }

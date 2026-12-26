@@ -789,8 +789,8 @@ pressed state: a toggle keeps one name, and with both a screen reader says
 "Done, selected") that
 toggles the edit bars (on the desktop grid a card's move handle, *Fit to
 content*, *Position and size* and Hide, with a resize handle in its corner:
-see [the desktop grid](#the-desktop-grid); on the narrow grid and the pager
-Move up/down and Hide), and
+see [the desktop grid](#the-desktop-grid); on the pager Move up/down and
+Hide), and
 "Reset layout" (shown while editing) restores the
 default. While editing, **Add card** lists the hidden cards to show again
 ("Show Radio"; a screen reader hears "Radio added to the dashboard"). *Show X*
@@ -803,7 +803,9 @@ polite status line says what happened (*X hidden. Show it again from Add
 card*), cleared when editing ends. In edit mode,
 *Unavailable on this hotspot* names each optional card the hotspot can't show
 now with what to turn on for it ("Satellites: turn on the Satellites card in
-Settings → GPS"). **Optional cards** (#296 part B, `web/src/dashboard/layout.ts`)
+Settings → GPS"); on the desktop grid that is the hidden ones, since a card
+that keeps its slot is named by the quieter *Not shown while their mode is
+off: Satellites* instead (#426), and comes back by itself. **Optional cards** (#296 part B, `web/src/dashboard/layout.ts`)
 declare what they need (today a hotspot feature; later a mode or radio kind).
 While it is missing, the card isn't drawn or loaded and moves step over
 it, but it **keeps its place** in the layout: when the hotspot offers it again,
@@ -900,7 +902,7 @@ card's content grows.
   part of #426.) An older `{ order, hidden }` layout is laid out the same
   way, with no step for the user (NFR-12); nothing stored is the station
   default above.
-- **Editing without dragging** (the wide grid; `dashboard/GridEdit.tsx`,
+- **Editing without dragging** (either grid; `dashboard/GridEdit.tsx`,
   `dashboard/grid/edit.ts`). Each card's edit bar holds, in Tab order, a
   **move handle** (*Move Activity*), *Fit Activity to content*, *Position
   and size: Activity* and *Hide Activity*; a **resize handle** (*Resize
@@ -940,9 +942,9 @@ card's content grows.
     that fits while viewing can scroll inside while editing.
   - A card shown again from *Add card* goes to the first free spot at its
     default size.
-- **Dragging** (the wide grid; `dashboard/useGridDrag.ts`,
-  `dashboard/grid/drag.ts`). While the wide grid is edited, faint guides
-  show its 12 columns (`--grid-guide`, no meaning of their own). Either
+- **Dragging** (either grid; `dashboard/useGridDrag.ts`,
+  `dashboard/grid/drag.ts`). While a grid is edited, faint guides
+  show its columns (`--grid-guide`, no meaning of their own). Either
   handle can be dragged with a mouse, a pen or a finger (pointer events;
   the handle captures the pointer).
   - The **move handle** carries the card with the pointer; the **resize
@@ -966,15 +968,27 @@ card's content grows.
     before stay, and editing goes on. A lost pointer (`pointercancel`), a
     window crossing the narrow breakpoint and a layout from the hotspot end
     a drag the same way.
-- **The narrow grid, for now.** Below 1200 px the grid is the wide layout
-  scaled, so its edit bars keep *Move up* and *Move down* (a step on the
-  wide layout, disabled where there is nothing to pass) and Hide, with no
-  handles, guides or dragging, until the narrow grid has a layout of its
-  own (a later part of #426).
+- **The narrow grid's own layout.** Below 1200 px the grid is the wide
+  layout scaled until it is edited there. Editing it works as on the wide
+  grid (the same edit bar, handles, guides, keys and dragging, on its 8
+  columns, with the limits scaled to them), and the toolbar says *You're
+  editing the layout for narrow windows. Wider windows keep their own.*
+  From the first change it is kept apart
+  (`ferrospot.dashboard.layout.desktopNarrow`, in this browser only for
+  now): editing either grid never changes the other, Hide and Show there
+  hide and show only there, and *Reset layout* there goes back to the wide
+  layout scaled, leaving the wide one as it is. A desktop layout that
+  arrives from the hotspot and differs from this browser's (another account,
+  or the default after a sign-out) takes the narrow one with it.
+- **Every card hidden:** the page says *All cards are hidden. Choose Edit
+  layout to show them again.* above *Edit layout*. In edit mode the guides
+  show on an empty grid, with the *Show* chips; a card shown goes to the
+  first free spot.
 
-The cards, in the registry's order (`CARD_IDS` in `dashboard/layout.ts`),
-which the phone and tablet pager uses. It is not the desktop grid's order:
-the grid's default places are the table above.
+The cards, in the registry's order (`CARD_IDS` in `dashboard/layout.ts`).
+The grid's default places are the table above. The phone and tablet pager
+takes the desktop grid's order as it reads (top to bottom, then from the
+inline start), until that device class has an order of its own (#426).
 
 1. **Now:** the live caller, large (callsign, then the name and location
    from the DMR ID database when it knows them, mode, target, and live only
@@ -2042,10 +2056,11 @@ vertical scroll.
    each fitting the viewport between the status bar and the bottom tab bar
    with no vertical scrolling (the document stays one viewport tall, so
    pull-to-refresh still works: [Scrolling](#scrolling-decision-76-375)). The
-   stored pages give the card order (default: Now with a combined health
-   line, Activity with the last ~6 calls and the heartbeat bar, Radio, then
-   Modes and Networks, then the Satellites card while the hotspot offers it
-   (`[gps] sky_card`, an optional card: #296 part B)). CSS
+   stored pages give the card order; with none saved, the desktop grid's
+   reading order (#426), by default Activity with the last ~6 calls and the
+   heartbeat bar, Now with a combined health line, Radio, then Networks and
+   Modes, then the Satellites card while the hotspot offers it
+   (`[gps] sky_card`, an optional card: #296 part B). CSS
    `scroll-snap-type: x mandatory`, no carousel library.
    - **Pages by height (decision 81).** The pager measures each card's
      own height and packs the pages in card order: one column on a phone,

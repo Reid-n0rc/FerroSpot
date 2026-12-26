@@ -15,7 +15,6 @@ import {
   useRef,
   useState,
 } from 'react'
-import { COLUMNS } from './grid/breakpoints.ts'
 import { type Drag, dragTo, resizeBox } from './grid/drag.ts'
 import type { Edit } from './grid/edit.ts'
 import type { Item } from './grid/geometry.ts'
@@ -46,7 +45,9 @@ export interface Dragging {
 
 export interface DragOptions {
   grid: RefObject<HTMLElement | null>
+  /** The layout being edited, and its columns. */
   wide: GridLayout
+  cols: number
   absent: readonly string[]
   specs: Specs
   /** The cards as drawn, in reading order, and their stored cells. */
@@ -82,7 +83,7 @@ export function useGridDrag(o: DragOptions) {
     const handle = e.currentTarget
     const pointer = e.pointerId
     const rtl = getComputedStyle(el).direction === 'rtl'
-    const metrics: Metrics = { width: el.clientWidth, cols: COLUMNS.desktop, ...rowMetrics(el) }
+    const metrics: Metrics = { width: el.clientWidth, cols: o.cols, ...rowMetrics(el) }
     const drag: Drag = { kind, id, start: o.wide, item }
     const { width, height } = slot.getBoundingClientRect()
     const x0 = e.clientX

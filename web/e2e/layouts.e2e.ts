@@ -74,9 +74,8 @@ test('an optional card the hotspot does not offer keeps its slot, and Add card w
   const editButton = page.getByRole('button', { name: 'Edit layout' })
   await editButton.focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByTestId('cards-unavailable')).toHaveText(
-    'Unavailable on this hotspot: Satellites: turn on the Satellites card in Settings → GPS',
-  )
+  // It keeps its slot, so it is named as off with its mode (#426).
+  await expect(page.getByTestId('cards-mode-off')).toHaveText('Not shown while their mode is off: Satellites')
   // Hide a card and add it back, from the keyboard; the add is said.
   await page.getByRole('button', { name: 'Hide Radio' }).focus()
   await page.keyboard.press('Enter')
