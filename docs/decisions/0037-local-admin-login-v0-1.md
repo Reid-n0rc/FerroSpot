@@ -1,0 +1,5 @@
+# 0037 · Local admin login, v0.1 (#10)
+
+**Decision:** Accounts come from a pluggable `IdentitySource` (local now, OIDC later per decision 35) and are kept in `FSP_ACCOUNTS` (default `/data/secrets/accounts.json`, mode 0600) as Argon2id hashes at OWASP's baseline cost (19 MiB, t=2, p=1), one hash at a time. The setup code is 8 Crockford base-32 characters, logged at `WARN`, replaced after 30 minutes, 5 wrong tries or a restart; the same `OneTimeCode` type serves as the break-glass recovery code. Sessions are in memory (restart signs out; no SD writes), keyed by the SHA-256 of a random ID; cookie `HttpOnly; SameSite=Strict`, `Secure` when `X-Forwarded-Proto`/`Forwarded` says https. 10 failures per address (IPv6 per /64) and 20 per account in 15 minutes, then `429`. Passwords 12 characters to 256 bytes. A damaged account file is moved aside and setup runs again
+
+**Why:** Hermes (delegate for Derek), 2026-12-19: the smallest design that meets decision 33 on the Pi Zero 2 W (NFR-1: bounded memory, no extra writes) without a lockout path (NFR-12); details in `docs/auth.md`

@@ -1,0 +1,5 @@
+# 0026 · DMRGateway MQTT log level
+
+**Decision:** Render DMRGateway's `[Log] MQTTLevel=4` (Warning and up) instead of 1; MMDVM-Host and YSFGateway stay at 1, and `DisplayLevel=0` everywhere. Pinned by tests in `render.rs`; details in [architecture](../architecture.md). Hermes, delegated by Derek, 2026-12-18 (#137).
+
+**Why:** NFR-4. At the pinned commit DMRGateway logs each network's whole `Options` string, which can carry a `PASS=`/`KEY=` passphrase, at Info (3), and FerroSpot can't patch upstream (clean room). With level 1 that line reaches the broker, where the embedded broker's default ACL lets every client read and an external broker is the user's. Level 4 is the lowest that excludes it; it keeps the warnings and errors an operator needs (login failed, timeouts, socket errors) and drops the startup parameter dump, "logged in" messages and Debug lines. Nothing in FerroSpot reads the `log` topics (the feed reads only `+/json`). The other programs log no secret at any level, so they keep their full log.

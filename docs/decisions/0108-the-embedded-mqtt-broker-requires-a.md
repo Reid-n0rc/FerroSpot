@@ -1,0 +1,5 @@
+# 0108 · The embedded MQTT broker requires a login beyond loopback (#594, amending decision 6; Derek's choice, option a of the security model's question D3, 2026-12-22)
+
+**Decision:** `FSP_MQTT_ALLOW_ANONYMOUS` now defaults to `false` when `FSP_MQTT_BIND` is anything but `127.0.0.1`, `::1` or `localhost`, and stays `true` on loopback. Setting it to `true` is the one override and restores anonymous read; the broker logs a warning at every start while it's set, and #579 adds a System health warning. The hotspot's own services already log in with generated accounts, so nothing in the container changes. The override is an environment variable only, like every other setting of the embedded broker (decision 6).
+
+**Why:** Before this, a LAN bind let anyone on the network read live traffic and logs without a login, with only a log line saying so (SR-9). Loopback-only installs (the default, and all of the maintainer's rigs as checked on 2026-12-22) see no change. The [upgrade notes](../upgrade-notes.md) say what changes for an install that binds beyond loopback.

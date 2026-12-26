@@ -1,0 +1,5 @@
+# 0055 · YSFGateway's FCS rooms file from the pinned YSFClients (#142)
+
+**Decision:** The `FCSRooms.txt` that ships with YSFGateway in the pinned YSFClients submodule is built into the image (`container/build-g4klx.sh`, `/usr/local/share/ysfgateway/FCSRooms.txt`) and the renderer points `[FCS Network] Rooms` at it, instead of `/data/hostfiles/FCSRooms.txt`, which nothing provided. The build fails when the file is missing or lists fewer than 100 rooms; the smoke test checks it. Not added to dvHostFileGeneration's `hostfiles-data` bundle. Hermes, delegated by Derek, 2026-12-19.
+
+**Why:** The list belongs to YSFClients (GPL-2.0-or-later, like the gateway we already ship) and is updated there; taking it from the same commit as the binary keeps its format matched to the reader, needs no download (NFR-3: no FerroSpot server in between; `hostfiles-data` is our own build of DVRef data and would make us the middleman for a file DVRef doesn't have), and reaches existing hotspots with the next image (NFR-12). A live fetch from the list's own source can come with the updater (#11).

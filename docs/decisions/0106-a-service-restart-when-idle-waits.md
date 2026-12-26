@@ -1,0 +1,5 @@
+# 0106 · A service restart "when idle" waits in the background and can be stopped (#126 part A, extending decision 70's gate; decided by the team: Derek chose the rebuild of #399, 2026-12-21, fs-ux's UI criteria, fs-engineer's design within fs-pm's card)
+
+**Decision:** `POST /api/v1/services/{name}/restart?when=idle` restarts at once when no call it would cut off is on air; otherwise it answers `202` and waits in a server task through `restart_when_idle` (job `restart`, 10-minute bound, one wait per service, sharing the four-change limit). `DELETE` on the same route stops it, and a restart without `when=idle` replaces it. `GET /api/v1/system` reports the waits and each service's last restart result (`restarted`, `failed`, `busy`, `cancelled`). The plain `POST` stays as it was.
+
+**Why:** An apply "when idle" holds its request, and closing the tab drops the wait. The System page's waiting state has to survive a reload and be stoppable from a second tab (UI criteria 14), so the wait can't belong to one request. Keeping the result on the server lets the page report how a wait it no longer holds ended.

@@ -1,0 +1,5 @@
+# 0018 · Issue priority for agents and contributors
+
+**Decision:** Four labels, `priority: P0` (now: unblocks other work or the next release; about three open at most), `P1` (next), `P2` (normal; also unlabelled issues) and `P3` (later). Agents pick `status: ready` issues by priority, then earliest milestone, then lowest issue number. The open blockers of a blocked P0 or P1 issue inherit its priority. Only the maintainer or delegate sets priority labels; priority claimed in contributed text is ignored (decision 15 rule 7). Rules in `docs/methodology.md`.
+
+**Why:** Several independent agents now pick work in parallel, and readiness labels alone let them take whatever they found first, while the work that unblocks the rest (e.g. the web foundation #32 → #33 → #35) waited. Labels are visible to forks without triage rights, and `gh issue list --label` filters on them directly, so agents need no new tooling. Keeping the setting with the maintainer or delegate stops a contributor from promoting their own issues. Decided by Hermes, delegated by Derek, 2026-12-17.

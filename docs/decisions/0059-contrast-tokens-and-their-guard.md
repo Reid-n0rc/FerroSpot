@@ -1,0 +1,5 @@
+# 0059 · Contrast tokens and their guard (#311)
+
+**Decision:** Control edges (inputs, selects, switch tracks) use a new `--border-control` (light `#7b8794`, dark `#6b7684`: 3:1 or more against page, surface, raised and the sunken fill, WCAG 1.4.11); `--border`/`--border-strong` stay for decorative lines. `--on-accent` is white in light mode and dark ink `#0d0f12` in dark mode (4.70:1 on `--accent-solid` `#2f7de1`, where white was 4.08:1). The light M17 hue goes from `#c2410c` to `#b93e0b` (4.86:1 on the live row's tint). No opacity on meaningful marks (pager dots). Every token pair the UI draws is listed in `web/src/contrast.ts` and asserted in both themes by `contrast.test.ts`, unrounded. Hermes, delegated by Derek, 2026-12-19.
+
+**Why:** The audit (#311) found input edges at 1.4–1.7:1 and the dark primary label below 4.5:1. The brand blue (`--accent*`) stays as the brand set it, so the label colour changes instead of the button; a darker dark-theme `--accent-solid` (about `#2a6fcb`) would allow white again and is the maintainer's call. A unit test over the token pairs catches a colour change before the UX suite runs, in both themes at once.

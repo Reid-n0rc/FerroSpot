@@ -1,0 +1,5 @@
+# 0130 · Several radios: one container per radio plus an aggregator (#44, option a; decided by Derek on 2026-12-22: "option a go, this could be rearchitected in the future, but allows us to mature single radio operation", confirmed on 2026-12-25: "go for #44")
+
+**Decision:** Multi-radio is **one FerroSpot container per radio, plus an aggregator** (the hub of decision 32, #45, #46) that combines them on one dashboard; rig-pi4's two containers behind Traefik (MMDVM and SX1255) are the working pattern. The single-radio container stays as it is (decision 2). Cross-radio checks (frequency clashes, duplicate ESSIDs, `topic_prefix`) belong to the aggregator. A remote modem transport (MMDVM-Host UDP modem plus a serial bridge) is a later spike, not part of this decision. This is the current direction, not a permanent constraint.
+
+**Why:** It lets single-radio operation mature first and reuses decision 32's node-and-hub federation instead of templating s6 services per radio inside one container, which would change decision 2 and put every radio's devices and secrets in one process tree. #233, #45 and #46 are re-scoped to match.

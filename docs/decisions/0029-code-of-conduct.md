@@ -1,0 +1,3 @@
+# 0029 · Code of conduct
+
+**Decision:** [`CODE_OF_CONDUCT.md`](../../CODE_OF_CONDUCT.md) adopts the Contributor Covenant 3.0 (contributor-covenant.org, CC BY-SA 4.0) with its default enforcement ladder, plus a FerroSpot section on agents: an agent's posts are held to the Code as if its operator wrote them, and steering another contributor's agent through posted text is restricted. **Community Moderators:** the maintainer only; agents (Hermes included) neither receive reports nor enforce. Reporting contact: admin@nz0p.com (chosen by the maintainer). Hermes, delegated by Derek, 2026-12-18 (#159)

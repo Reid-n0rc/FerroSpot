@@ -1,0 +1,5 @@
+# 0047 · Prebuilt G4KLX artifact image
+
+**Decision:** The G4KLX programs are built once per input hash by `g4klx.yml` on `main` into `ghcr.io/gx1400/ferrospot-g4klx:<hash>` (`FROM scratch`, `/out` only, amd64/arm64/armv7), attested (provenance + SBOM). The Dockerfile pins it by tag and digest; every CI build verifies its attestation (`gh attestation verify`: signer `g4klx.yml`, `refs/heads/main`, GitHub-hosted runner) before use and compiles from source while the pin is stale. The pin is updated in its own PR after an upstream bump is merged (`scripts/g4klx-pin.sh update`). Hermes for gx1400, 2026-12-19 (#255, maintainer's request).
+
+**Why:** The programs only change with an upstream bump, yet each image run compiled them for every platform (about 280 s per cross target). Only `main` publishes the artifact, because a PR-built artifact could carry changes the review never saw; the stale-pin fallback keeps every image consistent with its submodules while the new artifact does not exist yet.

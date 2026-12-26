@@ -1,0 +1,5 @@
+# 0102 · Outside text can't stop the server (SR-10; decided by the team (fs-pm), proposed by fs-analyst, 2026-12-21; decision 20 stays)
+
+**Decision:** Text from outside the process (HTTP requests, MQTT payloads, downloads, gpsd, imported backups, text from the air and from networks) must not be able to panic it: no byte slicing or indexing on it without a bounds or character-boundary check, and every parser of such text has a test with arbitrary input (property or fuzz style, run in CI). Reviews check new slicing and indexing on outside data (security model, review list item 5). `panic = "abort"` and overflow checks in release builds stay (decision 20).
+
+**Why:** With `panic = "abort"`, any panic stops the one `ferrospot` process: the dashboard, the feed and the 10-minute CW ID timer (decision 92) go with it, and every session is lost. Keeping abort is still right (decision 20: loud beats silently wrong), so the defence is not to panic on input. The first audit found one such panic (#566) and no arbitrary-input tests.

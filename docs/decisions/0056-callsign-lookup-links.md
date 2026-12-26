@@ -1,0 +1,5 @@
+# 0056 · Callsign lookup links (#297)
+
+**Decision:** A plain link to the caller's page on QRZ.com (default), HamQTH or RadioID.net, chosen per browser in Display settings (or Off): an icon on the Now card and in Activity's *Latest per station*, *Look up on QRZ* in the call detail sheet; none in the dashboard's Activity rows or the full Activity list. Only for a valid-looking callsign, as its base call (suffixes and portable markers dropped; IDs, talkgroups, reflectors and placeholders get none). `target="_blank" rel="noopener noreferrer"`, no prefetch, no API, no login. Hermes, delegated by Derek, 2026-12-19.
+
+**Why:** Derek wants the link on Now and asked whether it would clutter the recent table: an icon per row is noise in the table #178 made quiet, and a hover-only control fails on touch, for the keyboard and for screen readers (WCAG 1.4.13, 2.1.1), while the detail sheet is one tap away. In the per-station view a lookup is the main thing you'd do, so it gets the icon. A link the user opens keeps NFR-3: the hotspot never talks to the site and no FerroSpot server sits in between.

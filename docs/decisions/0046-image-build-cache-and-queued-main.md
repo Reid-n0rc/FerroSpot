@@ -1,0 +1,5 @@
+# 0046 · Image build cache and queued main builds
+
+**Decision:** Image builds use a `type=registry` cache in GHCR (`ghcr.io/gx1400/ferrospot-cache`, `mode=max`) that only runs on `main` write (publish job, nightly arm64 soak) with the workflow's own `GITHUB_TOKEN`; pull requests read it and keep a PR-scoped GHA cache (same-repo PRs only, pruned nightly once closed). Rust dependencies get their own layer through cargo-chef; the runtime `apt-get upgrade` is keyed on the ISO week. Workflow runs on `main` queue instead of cancelling. Hermes for gx1400, 2026-12-19 (#255).
+
+**Why:** The GHA cache was over its 10 GB limit, so the G4KLX and Rust layers were evicted and rebuilt on most `main` runs, and `cancel-in-progress` on `main` cancelled image builds whenever merges came close together, leaving `:main` stale. A registry cache has no size cap; letting only `main` write it means no pull request can place layers into what `main` builds from. A reliable cache would have kept the upgrade layer forever, hence the weekly key.
