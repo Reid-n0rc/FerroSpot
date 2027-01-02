@@ -25,6 +25,7 @@ const START_INI: &str = "Name=M17-M17 Module=C";
 async fn a_refused_live_link_leaves_the_startup_link_as_it_was() {
     let (bed, _fake) = live_bed("links-m17-save-nack", |_| {}).await;
     let before = m17_config(&bed);
+    let mut rx = bed.feed.hub().subscribe();
     m17_live_link(&bed, "M17-XOR A").await;
     m17_said(&bed, "t1", "unlinked", "remote", "M17-M17 C");
     m17_said(&bed, "t2", "linking", "remote", "M17-XOR A");
@@ -36,6 +37,9 @@ async fn a_refused_live_link_leaves_the_startup_link_as_it_was() {
     m17_a_moment().await;
     assert_eq!(m17_config(&bed), before);
     assert!(bed.services.restarted.lock().unwrap().is_empty());
+    // A refused link was never made: the panel shows the refusal, and the
+    // stream has no save to report (#934).
+    assert_eq!(apply_events(&mut rx), Vec::<Value>::new());
 }
 
 /// No answer within the wait saves nothing, also when it is established
@@ -107,6 +111,39 @@ async fn an_unlink_is_saved_only_once_it_stands() {
     m17_said(&bed, "t6", "linking", "established", "M17-XOR A");
     m17_a_moment().await;
     assert_eq!(m17_startup(&bed).0, None);
+}
+
+/// A saved link says so on the stream as any apply does; an unlink that
+/// stands but can't be saved says it wasn't kept, with no reflector (#934).
+#[tokio::test]
+async fn the_stream_says_whether_a_live_change_was_kept() {
+    let (bed, _fake) = live_bed("links-m17-save-told", |s| {
+        s.m17_saves.settle = std::time::Duration::from_millis(50);
+    })
+    .await;
+    let mut rx = bed.feed.hub().subscribe();
+    m17_live_link(&bed, "M17-XOR A").await;
+    m17_said(&bed, "t1", "linking", "established", "M17-XOR A");
+    m17_saved(&bed, Some(("M17-XOR", "A"))).await;
+    let told = apply_events(&mut rx);
+    assert!(
+        told.iter().all(|e| e["applied"] == true) && !told.is_empty(),
+        "{told:?}"
+    );
+
+    // m17-gateway's broker password is gone, so rendering refuses.
+    std::fs::remove_file(bed.t.paths.mqtt_m17_pass()).unwrap();
+    let (status, _) = bed.post("m17", json!({"action": "unlink"})).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    m17_said(&bed, "t2", "unlinked", "remote", "M17-XOR A");
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_eq!(
+        apply_events(&mut rx),
+        [
+            json!({ "applied": false, "reason": "link_not_kept", "mode": "m17", "reflector": null, "module": null })
+        ]
+    );
+    assert_eq!(m17_startup(&bed).0.as_deref(), Some("M17-XOR"));
 }
 
 /// A link made by radio while an unlink settles: the unlink waits on, and

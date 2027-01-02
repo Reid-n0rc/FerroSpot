@@ -32,6 +32,7 @@ import {
 import { applyEvent, STATUS_EVENTS } from './events.ts'
 import type { Call, Heartbeat, MinuteCount, Snapshot, StreamState } from './feed.ts'
 import { withBase } from './base.ts'
+import { decodeNotKept, type NotKept } from './links/linkNotKept.ts'
 
 export interface StreamHandlers {
   /** The status after a `snapshot` event, or after the changes of one frame,
@@ -46,6 +47,9 @@ export interface StreamHandlers {
   config?(c: ConfigStatus): void
   /** A config apply finished (`apply` event): REST data may have changed. */
   apply?(): void
+  /** An `apply` event saying a live link change was made but not saved as
+   * the startup link (#934). */
+  linkNotKept?(change: Omit<NotKept, 'n'>): void
   /** The restarts waiting for a call to end (#179), from a `snapshot` or
    * `service` event that lists them. */
   waits?(w: RestartWait[]): void
@@ -200,7 +204,11 @@ export function openStatusStream(
       })
     }
     listen('config', (data) => on.config?.(decodeConfigStatus(data)))
-    listen('apply', () => on.apply?.())
+    listen('apply', (data) => {
+      on.apply?.()
+      const lost = decodeNotKept(data)
+      if (lost) on.linkNotKept?.(lost)
+    })
     listen('gps', (data) => on.gps?.(data))
     source.addEventListener('heartbeat', (ev) => {
       let beat: Heartbeat | undefined

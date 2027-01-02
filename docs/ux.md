@@ -1993,7 +1993,10 @@ the radio).
     it made: a link once the reflector accepts it (*Linked*), an unlink once
     it stands (decision 144). A refused link, one that never answers, or one
     replaced by a newer request saves nothing, so a restart goes back to the
-    last link a reflector accepted. Screenshot:
+    last link a reflector accepted. A save that fails after that (the
+    stream's `link_not_kept`, #934) adds *It couldn't be saved, so a restart
+    goes back to the link in Settings.* to the *Linked* or *Unlinked* line,
+    on the page that made that change. Screenshot:
     `networks-m17-still-linking-mobile-light`. *Saved,
     but m17-gateway didn't restart. Open System to check it.* when the
     restart failed; otherwise the server's sentence. Failures are in the

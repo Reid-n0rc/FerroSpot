@@ -1929,8 +1929,26 @@ async fn m17_live_link(bed: &Bed, target: &str) {
     assert_eq!(body["kept"], "pending", "{body}");
 }
 
+/// The `apply` events the stream has sent since `rx` subscribed.
+fn apply_events(
+    rx: &mut tokio::sync::broadcast::Receiver<Arc<crate::stream::Event>>,
+) -> Vec<Value> {
+    let mut out = Vec::new();
+    while let Ok(e) = rx.try_recv() {
+        if e.kind == crate::stream::Kind::Apply {
+            out.push(serde_json::from_str(&e.data).unwrap());
+        }
+    }
+    out
+}
+
+/// What the stream says when a live M17 link was made but not saved (#934).
+fn not_kept(reflector: &str, module: &str) -> Value {
+    json!({ "applied": false, "reason": "link_not_kept", "mode": "m17", "reflector": reflector, "module": module })
+}
+
 /// Still on air when the wait gives up: the live change stands, but it
-/// isn't saved, and nothing is restarted.
+/// isn't saved, and nothing is restarted. The stream says so (#934).
 #[tokio::test]
 async fn m17_live_link_still_busy_is_not_saved() {
     let (bed, fake) = m17_drift_bed(
@@ -1938,12 +1956,14 @@ async fn m17_live_link_still_busy_is_not_saved() {
         std::time::Duration::from_millis(100),
     )
     .await;
+    let mut rx = bed.feed.hub().subscribe();
     m17_live_link(&bed, "M17-XOR A").await;
     m17_said(&bed, "t1b", "linking", "established", "M17-XOR A");
     m17_a_moment().await;
     assert_eq!(fake.got.lock().unwrap().len(), 1);
     assert_eq!(m17_startup(&bed).2, "Name=M17-M17 Module=C");
     assert!(bed.services.restarted.lock().unwrap().is_empty());
+    assert_eq!(apply_events(&mut rx), [not_kept("M17-XOR", "A")]);
 }
 
 /// With as many changes waiting for a call as the hotspot allows, the save
@@ -1954,10 +1974,12 @@ async fn m17_live_link_save_with_the_waits_full_is_not_saved() {
         m17_drift_bed("links-m17-live-full", std::time::Duration::from_secs(30)).await;
     let all = u32::try_from(bed.idle_waits.available_permits()).unwrap();
     let _held = bed.idle_waits.try_acquire_many(all).unwrap();
+    let mut rx = bed.feed.hub().subscribe();
     m17_live_link(&bed, "M17-XOR A").await;
     m17_said(&bed, "t1b", "linking", "established", "M17-XOR A");
     m17_a_moment().await;
     assert_eq!(m17_startup(&bed).2, "Name=M17-M17 Module=C");
+    assert_eq!(apply_events(&mut rx), [not_kept("M17-XOR", "A")]);
     assert!(bed.services.restarted.lock().unwrap().is_empty());
 }
 
@@ -1989,9 +2011,11 @@ async fn a_failed_save_of_the_live_link_changes_nothing() {
     // m17-gateway's broker password is gone, so rendering refuses.
     std::fs::remove_file(bed.t.paths.mqtt_m17_pass()).unwrap();
     let fake = m17::control::fake::serve(&socket, 202, "{}");
+    let mut rx = bed.feed.hub().subscribe();
     m17_live_link(&bed, "M17-XOR A").await;
     m17_said(&bed, "t1", "linking", "established", "M17-XOR A");
     m17_a_moment().await;
+    assert_eq!(apply_events(&mut rx), [not_kept("M17-XOR", "A")]);
     assert_eq!(fake.got.lock().unwrap().len(), 1);
     assert_eq!(
         m17_startup(&bed),

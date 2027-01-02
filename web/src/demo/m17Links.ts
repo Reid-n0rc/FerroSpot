@@ -379,5 +379,5 @@ export function demoM17Live(
     }
   })
   const what = plan.link ? `link to ${plan.link.reflector} ${plan.link.module}, live when idle` : 'unlink, live when idle'
-  return json({ mode: 'm17', action: plan.link ? 'link' : 'unlink', how: 'live', sent: [what], kept: true }, 202)
+  return json({ mode: 'm17', action: plan.link ? 'link' : 'unlink', how: 'live', sent: [what], kept: 'pending' }, 202)
 }

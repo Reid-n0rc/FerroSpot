@@ -740,6 +740,21 @@ pub fn applied(state: &Arc<State>, report: &crate::apply::Report) {
     tokio::spawn(async move { refresh_config(&st).await });
 }
 
+/// A live link change made but not saved as the startup link (#934): the
+/// save after m17-gateway reported it established failed, so a restart goes
+/// back to the startup link in the settings. `link` is the reflector and
+/// module, or `None` for an unlink.
+pub fn link_not_kept(state: &State, mode: &str, link: Option<&(String, String)>) {
+    let (reflector, module) = link.map_or((None, None), |(r, m)| (Some(r), Some(m)));
+    state.feed.hub().apply(&json!({
+        "applied": false,
+        "reason": "link_not_kept",
+        "mode": mode,
+        "reflector": reflector,
+        "module": module,
+    }));
+}
+
 /// After a config `PUT` that changed nothing.
 pub fn apply_failed(state: &State, status: StatusCode) {
     let reason = if status == StatusCode::UNPROCESSABLE_ENTITY {

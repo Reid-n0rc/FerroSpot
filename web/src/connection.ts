@@ -14,6 +14,7 @@ import { CONFIG_STATUS_KEY, fetchHealth, HEALTH_KEY, SERVICES_KEY, setStreamUp }
 import { invalidate, setQueryData } from './query.ts'
 import { HISTORY_STREAM_URL, STREAM_URL, type Feed, type FeedOf, type Heartbeat, type Snapshot } from './feed.ts'
 import { setStationLookup } from './lookupSite.ts'
+import { setLinkNotKept } from './links/linkNotKept.ts'
 import { setRestartWaits } from './serviceActivity.ts'
 import { streamRuns } from './services.ts'
 import { shareSnapshot } from './share.ts'
@@ -331,6 +332,7 @@ function start() {
     // Restarts change the run state at once; the next `service` check is up
     // to 5 s away (decision 44).
     apply: () => invalidate(SERVICES_KEY),
+    linkNotKept: setLinkNotKept,
     waits: (w) => setRestartWaits(w),
     // A snapshot without the run state (another stream is still filling it
     // in on the server) asks REST once instead.

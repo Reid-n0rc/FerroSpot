@@ -28,6 +28,8 @@ import { loadM17List, type M17Reflector } from './m17List.ts'
 import ModuleChoice, { type ModuleChoiceHandle } from './ModuleChoice.tsx'
 import { moduleProblem, offerFor, preselect } from './modules.ts'
 import { refreshLinks } from './store.ts'
+import { useStore } from '../store.ts'
+import { linkNotKept, type NotKept } from './linkNotKept.ts'
 import { addRecent, targetPref } from './targetPrefs.ts'
 
 /** How long to wait for m17-gateway to report the new link once it restarted. */
@@ -49,9 +51,11 @@ type Phase =
   /** Saved and restarted: the stream says when the link is there. `to` is
    * the link asked for; `late` once m17-gateway has been linking to it for
    * longer than the settle time (live only, #819): still followed. */
-  | { kind: 'settling'; text: ReactNode; done: ReactNode; until: (link: M17GatewayLink | undefined) => boolean; failed?: (link: M17GatewayLink | undefined) => boolean; started: number; to?: Target; late?: boolean }
-  /** `linked`: the link the stream confirmed, which Recent records. */
-  | { kind: 'done'; text: ReactNode; linked?: Target }
+  | { kind: 'settling'; text: ReactNode; done: ReactNode; until: (link: M17GatewayLink | undefined) => boolean; failed?: (link: M17GatewayLink | undefined) => boolean; started: number; to?: Target; late?: boolean; unlink?: true }
+  /** `linked`: the link the stream confirmed, which Recent records;
+   * `unlink` for an unlink the stream confirmed. Either may still be told
+   * it wasn't kept (#934). */
+  | { kind: 'done'; text: ReactNode; linked?: Target; unlink?: true }
   /** `refused`: the reflector refused it (#847); the row already shows the
    * sentence, so it is only read out here. */
   | { kind: 'failed'; text: ReactNode; refused?: boolean }
@@ -63,6 +67,12 @@ const name = (target: string) => (
     {target}
   </bdi>
 )
+
+/** Whether `lost` is the change `done` confirmed: its link, or its unlink. */
+function isThisChange(done: Extract<Phase, { kind: 'done' }>, lost: NotKept): boolean {
+  if (done.unlink) return lost.reflector === null
+  return done.linked !== undefined && lost.reflector === done.linked.reflector && lost.module === done.linked.module
+}
 
 /** m17-gateway's *Link failed* in the row's own words. */
 const failedText = (link: M17GatewayLink | undefined) =>
@@ -134,7 +144,7 @@ export default function M17Control({ provider }: { provider: Provider }) {
   // A live change held for a call isn't late: wait for the call.
   const heldLive = live && settling !== undefined && callOnAir
   if (settling?.until(link)) {
-    setPhase({ kind: 'done', text: settling.done, linked: settling.to })
+    setPhase({ kind: 'done', text: settling.done, linked: settling.to, unlink: settling.unlink })
     // Linked: the field is free for the next reflector.
     if (settling.failed) {
       setReflector('')
@@ -142,6 +152,23 @@ export default function M17Control({ provider }: { provider: Provider }) {
     }
   } else if (settling?.failed?.(link)) {
     setPhase(refused(link) ? { kind: 'failed', text: m17RowStatus(link, true).detail, refused: true } : { kind: 'failed', text: failedText(link) })
+  }
+  // The change this panel made, once the stream confirmed it, can still be
+  // told it wasn't saved (#934): the save comes after m17-gateway's report.
+  const lost = useStore(linkNotKept, (v) => v)
+  const [lostSeen, setLostSeen] = useState(lost)
+  if (lost !== lostSeen) {
+    setLostSeen(lost)
+    if (lost?.mode === 'm17' && phase.kind === 'done' && isThisChange(phase, lost)) {
+      setPhase({
+        ...phase,
+        text: (
+          <>
+            {phase.text} {t('links.m17.notKept')}
+          </>
+        ),
+      })
+    }
   }
   // Once the call has ended, m17-gateway gets the full time to report.
   const wasHeld = useRef(false)
@@ -232,7 +259,7 @@ export default function M17Control({ provider }: { provider: Provider }) {
     return r
   }
 
-  const run = async (body: LinkRequest, what: Pick<Extract<Phase, { kind: 'settling' }>, 'text' | 'done' | 'until' | 'failed' | 'to'>) => {
+  const run = async (body: LinkRequest, what: Pick<Extract<Phase, { kind: 'settling' }>, 'text' | 'done' | 'until' | 'failed' | 'to' | 'unlink'>) => {
     const r = await send(body, what.text)
     if (!r.ok) return
     void refreshLinks()
@@ -240,15 +267,7 @@ export default function M17Control({ provider }: { provider: Provider }) {
       setPhase({ kind: 'failed', text: tRich('links.m17.restartFailed', { system: <Link to="/system">{t('links.m17.system')}</Link> }) })
       return
     }
-    // Live, but not saved: it holds until the hotspot restarts (#819).
-    const done = r.notKept ? (
-      <>
-        {what.done} {t('links.m17.notKept')}
-      </>
-    ) : (
-      what.done
-    )
-    setPhase({ kind: 'settling', ...what, done, started: Date.now() })
+    setPhase({ kind: 'settling', ...what, started: Date.now() })
   }
 
   // A *Link failed* from before this request (`before`, its `since`), or
@@ -318,7 +337,7 @@ export default function M17Control({ provider }: { provider: Provider }) {
   }
 
   const unlink = () =>
-    void run({ action: 'unlink' }, { text: t('links.m17.unlinking'), done: t('links.m17.unlinkedNow'), until: notLinked })
+    void run({ action: 'unlink' }, { text: t('links.m17.unlinking'), done: t('links.m17.unlinkedNow'), until: notLinked, unlink: true })
 
   // m17-gateway ignores a link to the one it is already linking to, so
   // *Try again* drops that attempt first, then links afresh.

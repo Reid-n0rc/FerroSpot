@@ -420,6 +420,20 @@ describe('typed events (#146)', () => {
     expect(on.unreadable).not.toHaveBeenCalled()
   })
 
+  it("hands on a live link change the hotspot couldn't keep, from an apply event (#934)", () => {
+    const linkNotKept = vi.fn()
+    const apply = vi.fn()
+    const on = { ...handlers(), apply, linkNotKept }
+    openStatusStream('/s', on, frames().schedule)
+    const es = last()
+    send(es, 'apply', { applied: true })
+    expect(linkNotKept).not.toHaveBeenCalled()
+    send(es, 'apply', { applied: false, reason: 'link_not_kept', mode: 'm17', reflector: 'M17-XOR', module: 'A' })
+    expect(linkNotKept).toHaveBeenCalledWith({ mode: 'm17', reflector: 'M17-XOR', module: 'A' })
+    // Still an apply: REST data may have changed.
+    expect(apply).toHaveBeenCalledTimes(2)
+  })
+
   it("checks the history's radio id (#181)", () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const on = { ...handlers(), history: vi.fn() }

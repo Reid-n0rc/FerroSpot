@@ -284,10 +284,11 @@ export interface LinkRequest {
 
 export type LinkResult =
   /** `restartFailed`: the change is saved, but a service it restarts (M17:
-   * m17-gateway) didn't come back (`report.restart_errors`). `notKept`: a
-   * live change (M17, #819) went through but couldn't be saved as the
-   * startup link (`kept: false`). */
-  | { ok: true; sent: string[]; restartFailed?: boolean; notKept?: boolean }
+   * m17-gateway) didn't come back (`report.restart_errors`). A live M17
+   * change (#819) answers `kept: "pending"` and is saved once m17-gateway
+   * reports it made (#930); a save that fails then comes on the stream
+   * (#934, `linkNotKept.ts`). */
+  | { ok: true; sent: string[]; restartFailed?: boolean }
   /** `confirm`: a call is on air; asking again with `confirm: true` goes
    * ahead. `busy`: a restart-based change (M17) waited for a call for as
    * long as the hotspot waits, and nothing was changed. `stopped`: `signal`
@@ -335,10 +336,6 @@ export async function postLink(mode: string, request: LinkRequest, signal?: Abor
   // A restart-based change answers as `PUT /api/v1/config` does.
   const report = isObj(data) && isObj(data.report) ? data.report : undefined
   if (Array.isArray(report?.restart_errors) && report.restart_errors.length > 0) return { ok: true, sent, restartFailed: true }
-  // A live change saved with its answer (`kept`). M17 answers `"pending"`
-  // instead and saves once m17-gateway reports the change made (#930), so
-  // a failed save is only logged there; no field: nothing to save.
-  if (isObj(data) && data.kept === false) return { ok: true, sent, notKept: true }
   return { ok: true, sent }
 }
 

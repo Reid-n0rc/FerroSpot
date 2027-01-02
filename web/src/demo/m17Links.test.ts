@@ -360,8 +360,9 @@ describe('the live M17 hotspot (#819, ?demo-m17=live)', () => {
     const c = clock(ON_AIR)
     const r = await demoHold('POST', '/api/v1/links/m17', linkXor, undefined, c.now, c.sleep)
     expect(r?.status).toBe(202)
-    expect(await r?.json()).toMatchObject({ how: 'live', action: 'link', kept: true })
-    // Saved as the startup link at once, so it is kept after a restart.
+    expect(await r?.json()).toMatchObject({ how: 'live', action: 'link', kept: 'pending' })
+    // Saved as the startup link at once, so it is kept after a restart (a
+    // hotspot saves once the reflector accepts it, #930).
     expect((await targets(c.now())).current).toEqual({ reflector: 'M17-XOR', module: 'A' })
     await vi.waitFor(() => expect(link(c.now())).toMatchObject({ action: 'linking', reason: 'remote', reflector: 'M17-XOR' }))
     expect(link(c.now() + DEMO_M17_LIVE_MS)).toMatchObject({ action: 'linking', reason: 'established', reflector: 'M17-XOR', module: 'A' })

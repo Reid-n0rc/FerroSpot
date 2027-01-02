@@ -629,7 +629,13 @@ async fn save_once_made(
     seq: u64,
 ) {
     match settle::wait(state, &save.wanted, before.as_ref(), seq).await {
-        settle::Ended::Done => log_saved(&keep_link(state, save.keep).await),
+        settle::Ended::Done => {
+            let saved = keep_link(state, save.keep).await;
+            log_saved(&saved);
+            if saved.is_err() {
+                crate::stream::link_not_kept(state, "m17", save.wanted.0.as_ref());
+            }
+        }
         ended => tracing::info!("link control: M17 startup link left as it was: {ended:?}"),
     }
 }

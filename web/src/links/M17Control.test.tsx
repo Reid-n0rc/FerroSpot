@@ -8,6 +8,7 @@ import { resetAuth } from '../auth/session.ts'
 import type { Call, M17GatewayLink, Snapshot } from '../feed.ts'
 import LinkControl from './LinkControl.tsx'
 import { M17_OWN_ENTRIES, M17_SETTLE_MS } from './M17Control.tsx'
+import { setLinkNotKept } from './linkNotKept.ts'
 import { loadM17List, M17_REFLECTORS_PATH, resetM17List } from './m17List.ts'
 import { refreshLinks, resetLinks } from './store.ts'
 import { resetTargetPrefs } from './targetPrefs.ts'
@@ -649,21 +650,44 @@ describe('live link control (#819)', () => {
     expect(progress()).toHaveTextContent('Linked to M17-XOR A.')
   })
 
-  it("says a live link that couldn't be saved holds only until a restart", async () => {
+  it("says a live link that couldn't be saved holds only until a restart, once the stream says so (#934)", async () => {
     providers = [provider({ how: 'live' })]
-    replies = [{ ...live, body: { ...live.body, kept: false } }]
+    replies = [live]
     const { rerender } = ui()
     type(await reflector(), 'm17-xor a')
     submit()
     await waitFor(() => expect(posts).toHaveLength(1))
     feed(rerender, { m17_gateway: linked('M17-XOR', 'A'), last_heard: [] })
     await waitFor(() => expect(progress()).toHaveAttribute('data-phase', 'done'))
+    expect(progress()).toHaveTextContent(/^Linked to M17-XOR A\.$/)
+    // Another change not kept (another page's, another mode's) isn't this one.
+    act(() => setLinkNotKept({ mode: 'm17', reflector: 'M17-DEMO', module: 'C' }))
+    act(() => setLinkNotKept({ mode: 'ysf', reflector: 'M17-XOR', module: 'A' }))
+    act(() => setLinkNotKept({ mode: 'm17', reflector: null, module: null }))
+    expect(progress()).toHaveTextContent(/^Linked to M17-XOR A\.$/)
+    // The save after m17-gateway's report failed.
+    act(() => setLinkNotKept({ mode: 'm17', reflector: 'M17-XOR', module: 'A' }))
     expect(progress()).toHaveTextContent("Linked to M17-XOR A. It couldn't be saved, so a restart goes back to the link in Settings.")
+  })
+
+  it("says an unlink that couldn't be saved holds only until a restart (#934)", async () => {
+    providers = [provider({ how: 'live' })]
+    conn.snapshot = { m17_gateway: linked('M17-XOR', 'A'), last_heard: [] }
+    replies = [live]
+    const { rerender } = ui()
+    fireEvent.click(await screen.findByRole('button', { name: 'Unlink' }))
+    await waitFor(() => expect(posts).toEqual([{ action: 'unlink' }]))
+    feed(rerender, { m17_gateway: { ...linked('M17-XOR', 'A'), action: 'unlinked', reason: 'remote' }, last_heard: [] })
+    await waitFor(() => expect(progress()).toHaveAttribute('data-phase', 'done'))
+    act(() => setLinkNotKept({ mode: 'm17', reflector: 'M17-XOR', module: 'A' }))
+    expect(progress()).not.toHaveTextContent("couldn't be saved")
+    act(() => setLinkNotKept({ mode: 'm17', reflector: null, module: null }))
+    expect(progress()).toHaveTextContent("It couldn't be saved, so a restart goes back to the link in Settings.")
   })
 
   it('says nothing more when the live link was saved', async () => {
     providers = [provider({ how: 'live' })]
-    replies = [{ ...live, body: { ...live.body, kept: true } }]
+    replies = [live]
     const { rerender } = ui()
     type(await reflector(), 'm17-xor a')
     submit()
