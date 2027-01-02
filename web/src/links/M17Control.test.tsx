@@ -670,6 +670,50 @@ describe('live link control (#819)', () => {
     expect(progress()).toHaveTextContent("Linked to M17-XOR A. It couldn't be saved, so a restart goes back to the link in Settings.")
   })
 
+  /** Link to M17-XOR A live, and wait until the panel is following it. */
+  const linkingLive = async () => {
+    providers = [provider({ how: 'live' })]
+    replies = [live]
+    const view = ui()
+    type(await reflector(), 'm17-xor a')
+    submit()
+    await waitFor(() => expect(posts).toHaveLength(1))
+    await waitFor(() => expect(progress()).toHaveAttribute('data-phase', 'settling'))
+    return view
+  }
+  const NOT_KEPT = "Linked to M17-XOR A. It couldn't be saved, so a restart goes back to the link in Settings."
+
+  it('shows a not-kept that arrives before the page has seen the link established (#934)', async () => {
+    // The stream hands on an `apply` at once, a `link` a frame later.
+    const { rerender } = await linkingLive()
+    act(() => setLinkNotKept({ mode: 'm17', reflector: 'M17-XOR', module: 'A' }))
+    feed(rerender, { m17_gateway: linked('M17-XOR', 'A'), last_heard: [] })
+    await waitFor(() => expect(progress()).toHaveAttribute('data-phase', 'done'))
+    expect(progress()).toHaveTextContent(NOT_KEPT)
+  })
+
+  it('shows a not-kept that lands in the same render as the link (#934)', async () => {
+    const { rerender } = await linkingLive()
+    act(() => {
+      setLinkNotKept({ mode: 'm17', reflector: 'M17-XOR', module: 'A' })
+      conn.snapshot = { m17_gateway: linked('M17-XOR', 'A'), last_heard: [] }
+      rerender(<LinkControl mode="m17" inTile />)
+    })
+    await waitFor(() => expect(progress()).toHaveAttribute('data-phase', 'done'))
+    expect(progress()).toHaveTextContent(NOT_KEPT)
+  })
+
+  it('takes no not-kept from before the request, and says it once however often it is told (#934)', async () => {
+    setLinkNotKept({ mode: 'm17', reflector: 'M17-XOR', module: 'A' })
+    const { rerender } = await linkingLive()
+    feed(rerender, { m17_gateway: linked('M17-XOR', 'A'), last_heard: [] })
+    await waitFor(() => expect(progress()).toHaveAttribute('data-phase', 'done'))
+    expect(progress()).toHaveTextContent(/^Linked to M17-XOR A\.$/)
+    act(() => setLinkNotKept({ mode: 'm17', reflector: 'M17-XOR', module: 'A' }))
+    act(() => setLinkNotKept({ mode: 'm17', reflector: 'M17-XOR', module: 'A' }))
+    expect(progress().textContent).toBe(NOT_KEPT)
+  })
+
   it("says an unlink that couldn't be saved holds only until a restart (#934)", async () => {
     providers = [provider({ how: 'live' })]
     conn.snapshot = { m17_gateway: linked('M17-XOR', 'A'), last_heard: [] }

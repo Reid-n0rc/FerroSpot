@@ -51,11 +51,12 @@ type Phase =
   /** Saved and restarted: the stream says when the link is there. `to` is
    * the link asked for; `late` once m17-gateway has been linking to it for
    * longer than the settle time (live only, #819): still followed. */
-  | { kind: 'settling'; text: ReactNode; done: ReactNode; until: (link: M17GatewayLink | undefined) => boolean; failed?: (link: M17GatewayLink | undefined) => boolean; started: number; to?: Target; late?: boolean; unlink?: true }
+  | { kind: 'settling'; text: ReactNode; done: ReactNode; until: (link: M17GatewayLink | undefined) => boolean; failed?: (link: M17GatewayLink | undefined) => boolean; started: number; to?: Target; late?: boolean; unlink?: true; since: number }
   /** `linked`: the link the stream confirmed, which Recent records;
    * `unlink` for an unlink the stream confirmed. Either may still be told
-   * it wasn't kept (#934). */
-  | { kind: 'done'; text: ReactNode; linked?: Target; unlink?: true }
+   * it wasn't kept (#934): by a not-kept counted after `since`, the count
+   * when its request went out. */
+  | { kind: 'done'; text: ReactNode; linked?: Target; unlink?: true; since?: number }
   /** `refused`: the reflector refused it (#847); the row already shows the
    * sentence, so it is only read out here. */
   | { kind: 'failed'; text: ReactNode; refused?: boolean }
@@ -144,7 +145,7 @@ export default function M17Control({ provider }: { provider: Provider }) {
   // A live change held for a call isn't late: wait for the call.
   const heldLive = live && settling !== undefined && callOnAir
   if (settling?.until(link)) {
-    setPhase({ kind: 'done', text: settling.done, linked: settling.to, unlink: settling.unlink })
+    setPhase({ kind: 'done', text: settling.done, linked: settling.to, unlink: settling.unlink, since: settling.since })
     // Linked: the field is free for the next reflector.
     if (settling.failed) {
       setReflector('')
@@ -153,23 +154,13 @@ export default function M17Control({ provider }: { provider: Provider }) {
   } else if (settling?.failed?.(link)) {
     setPhase(refused(link) ? { kind: 'failed', text: m17RowStatus(link, true).detail, refused: true } : { kind: 'failed', text: failedText(link) })
   }
-  // The change this panel made, once the stream confirmed it, can still be
-  // told it wasn't saved (#934): the save comes after m17-gateway's report.
+  // The change this panel made, once the stream confirmed it, may have been
+  // told it wasn't saved (#934). Worked out from the latest not-kept at each
+  // render, not taken as it arrives: the stream hands on an `apply` at once
+  // but holds `link` events for a frame, so a save that fails at once is
+  // told before the page sees the link made.
   const lost = useStore(linkNotKept, (v) => v)
-  const [lostSeen, setLostSeen] = useState(lost)
-  if (lost !== lostSeen) {
-    setLostSeen(lost)
-    if (lost?.mode === 'm17' && phase.kind === 'done' && isThisChange(phase, lost)) {
-      setPhase({
-        ...phase,
-        text: (
-          <>
-            {phase.text} {t('links.m17.notKept')}
-          </>
-        ),
-      })
-    }
-  }
+  const notKept = phase.kind === 'done' && phase.since !== undefined && lost?.mode === 'm17' && lost.n > phase.since && isThisChange(phase, lost)
   // Once the call has ended, m17-gateway gets the full time to report.
   const wasHeld = useRef(false)
   useEffect(() => {
@@ -260,6 +251,8 @@ export default function M17Control({ provider }: { provider: Provider }) {
   }
 
   const run = async (body: LinkRequest, what: Pick<Extract<Phase, { kind: 'settling' }>, 'text' | 'done' | 'until' | 'failed' | 'to' | 'unlink'>) => {
+    // A not-kept counted before this request isn't about it.
+    const since = linkNotKept.get()?.n ?? 0
     const r = await send(body, what.text)
     if (!r.ok) return
     void refreshLinks()
@@ -267,7 +260,7 @@ export default function M17Control({ provider }: { provider: Provider }) {
       setPhase({ kind: 'failed', text: tRich('links.m17.restartFailed', { system: <Link to="/system">{t('links.m17.system')}</Link> }) })
       return
     }
-    setPhase({ kind: 'settling', ...what, started: Date.now() })
+    setPhase({ kind: 'settling', ...what, started: Date.now(), since })
   }
 
   // A *Link failed* from before this request (`before`, its `since`), or
@@ -580,7 +573,13 @@ export default function M17Control({ provider }: { provider: Provider }) {
           ? t('links.m17.waitingCall')
           : late
             ? tRich('links.m17.stillLinking', { target: name(late.target) })
-            : phase.kind !== 'idle' && phase.text}
+            : notKept
+              ? (
+                  <>
+                    {phase.text} {t('links.m17.notKept')}
+                  </>
+                )
+              : phase.kind !== 'idle' && phase.text}
       </p>
       <HelpDetails testId="link-help-m17">
         <p>{live ? t('links.m17.howLive') : t('links.m17.how')}</p>
